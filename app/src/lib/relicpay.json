@@ -3539,9 +3539,6 @@
         },
         {
           "name": "escrow_kamino_collateral",
-          "docs": [
-            "Created on the first Kamino-routed installment, paid by the buyer."
-          ],
           "writable": true,
           "pda": {
             "seeds": [
@@ -5687,41 +5684,46 @@
     },
     {
       "code": 6037,
+      "name": "ZeroInstallmentAmount",
+      "msg": "Total price in base units must be at least the installment count"
+    },
+    {
+      "code": 6038,
       "name": "CreditPaused",
       "msg": "New credit draws are paused"
     },
     {
-      "code": 6038,
+      "code": 6039,
       "name": "CreditLineFrozen",
       "msg": "This credit line is frozen"
     },
     {
-      "code": 6039,
+      "code": 6040,
       "name": "CreditCollateralLocked",
       "msg": "Withdrawal would leave too little collateral"
     },
     {
-      "code": 6040,
+      "code": 6041,
       "name": "InsufficientLendingLiquidity",
       "msg": "The lending pool has insufficient available liquidity"
     },
     {
-      "code": 6041,
+      "code": 6042,
       "name": "InvalidCreditDrawState",
       "msg": "The credit draw is not in the required state"
     },
     {
-      "code": 6042,
+      "code": 6043,
       "name": "InvalidCreditDestination",
       "msg": "The merchant destination cannot be the lending vault"
     },
     {
-      "code": 6043,
+      "code": 6044,
       "name": "CreditMintMismatch",
       "msg": "Credit and collateral must use the configured mint"
     },
     {
-      "code": 6044,
+      "code": 6045,
       "name": "CreditNotAuthorized",
       "msg": "The mandate owner has not authorized credit draws"
     }

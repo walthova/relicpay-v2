@@ -82,6 +82,8 @@ pub enum RelicPayError {
     KaminoCollateralPresent,
     #[msg("Kamino reserve is paused — cannot redeem collateral to settle agreement")]
     KaminoReservePaused,
+    #[msg("Total price in base units must be at least the installment count")]
+    ZeroInstallmentAmount,
     // Agent credit instruction guards
     #[msg("New credit draws are paused")]
     CreditPaused,
