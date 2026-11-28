@@ -36,11 +36,12 @@ describe("agent mandate fuzz (localnet)", () => {
 
   const seeds = [...SEEDS];
   if (process.env.RELICPAY_FUZZ_SEED !== undefined) {
-    const seed = Number(process.env.RELICPAY_FUZZ_SEED);
+    let seed = Number(process.env.RELICPAY_FUZZ_SEED);
     if (!Number.isInteger(seed) || seed < 1 || seed > 0xffffffff) {
       throw new Error("RELICPAY_FUZZ_SEED must be a nonzero uint32");
     }
-    if (!seeds.includes(seed)) seeds.push(seed);
+    while (seeds.includes(seed)) seed = seed === 0xffffffff ? 1 : seed + 1;
+    seeds.push(seed);
   }
 
   for (const [limit, rejection] of scenarios) {
