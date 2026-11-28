@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-function runGuard(t, kind, log, htmlAnchorCount = "3/3") {
+function runGuard(t, kind, log, htmlAnchorCount = "3/3", transformHtml = (html) => html) {
   const root = mkdtempSync(path.join(tmpdir(), "relic-status-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const artifact = path.join(root, "artifact");
@@ -17,7 +17,7 @@ function runGuard(t, kind, log, htmlAnchorCount = "3/3") {
     build: { anchor_tests: "3/3", cargo_tests: "5/5" },
   }));
   writeFileSync(path.join(artifact, "relic-status.html"),
-    "Anchor tests <b>" + htmlAnchorCount + "</b> &middot; Cargo tests <b>5/5</b>");
+    transformHtml("Anchor tests <b>" + htmlAnchorCount + "</b> &middot; Cargo tests <b>5/5</b>"));
   const logPath = path.join(root, "tests.log");
   writeFileSync(logPath, log);
   const result = spawnSync(process.execPath, [script, kind, logPath], { encoding: "utf8" });
@@ -72,4 +72,22 @@ test("rejects a stale HTML count", (t) => {
   assert.equal(result.status, 1);
   assert.match(result.stderr, /HTML test counts do not match artifact\/relic-status\.json/);
   assert.match(result.stderr, /node scripts\/build-relic-status\.mjs/);
+});
+
+test("rejects duplicate counts even when both match the JSON", (t) => {
+  const result = runGuard(t, "cargo", "test result: ok. 5 passed; 0 failed;\n", "3/3",
+    (html) => html + "\n" + html);
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /Expected exactly one uncommented test-count block/);
+});
+
+test("rejects matching counts hidden in a comment", (t) => {
+  const log = "test result: ok. 5 passed; 0 failed;\n";
+  const commented = runGuard(t, "cargo", log, "3/3", (html) => "<!-- " + html + " -->");
+  const stale = runGuard(t, "cargo", log, "3/3",
+    (html) => "<!-- " + html + " -->\n" + html.replace("3/3", "2/2"));
+  assert.equal(commented.status, 1);
+  assert.match(commented.stderr, /Expected exactly one uncommented test-count block/);
+  assert.equal(stale.status, 1);
+  assert.match(stale.stderr, /Expected exactly one uncommented test-count block/);
 });

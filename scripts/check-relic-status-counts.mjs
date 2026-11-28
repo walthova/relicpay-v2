@@ -45,8 +45,14 @@ function checkStatus() {
   }
 
   const html = readFileSync(new URL("../artifact/relic-status.html", import.meta.url), "utf8");
-  const counts = 'Anchor tests <b>' + anchor_tests + '</b> &middot; Cargo tests <b>' + cargo_tests + '</b>';
-  if (!html.includes(counts)) {
+  const pattern = /Anchor tests <b>([^<]*)<\/b> &middot; Cargo tests <b>([^<]*)<\/b>/g;
+  const matches = [...html.matchAll(pattern)];
+  const visibleHtml = html.replace(/<!--[\s\S]*?-->/g, "");
+  if (matches.length !== 1 || !pattern.test(visibleHtml)) {
+    throw new Error("Expected exactly one uncommented test-count block in artifact/relic-status.html. " + regenerate);
+  }
+  const [, anchorCount, cargoCount] = matches[0];
+  if (anchorCount !== anchor_tests || cargoCount !== cargo_tests) {
     throw new Error("The HTML test counts do not match artifact/relic-status.json. " + regenerate);
   }
   console.log("relic-status: " + kind + " " + expected + " matches JSON and HTML");
