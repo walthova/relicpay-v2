@@ -26,7 +26,6 @@ These are tracked deliberately and must be resolved before mainnet:
 | `create_agreement` mint | `usdc_mint` is caller-chosen. Merchants and checkout integrations must verify `agreement.usdc_mint` before treating an agreement as paid. | Pin the accepted mint(s) in `ProtocolConfig`. |
 | Kamino pause preflight | `mock_reserve_looks_paused` reads a byte offset from the **mock** reserve layout. Against the real klend reserve it is a heuristic, not a guarantee. A real mid-CPI failure still reverts the whole transaction. | Read the real klend reserve status field before mainnet. |
 | Governance keys | Authorities are single keys. | Move upgrade and governance authority to a multisig (for example Squads) before mainnet. |
-| Demo app | `/api/claude` uses an in-memory, per-instance rate limiter. | Use a shared store (for example Upstash) if the demo gets real traffic. |
 
 ## Credit line (design only)
 
