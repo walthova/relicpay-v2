@@ -1,13 +1,3 @@
-//! v2.1: protocol-wide risk controls (DEVELOPMENT_PLAN.md v2.1 item 5).
-//!
-//! A singleton `ProtocolConfig` PDA holds an emergency pause flag and
-//! deposit/TVL caps. `create_agreement` enforces `paused` and
-//! `max_agreement_deposit`; `pay_installment` also enforces `paused` — see
-//! state.rs and instructions/create_agreement.rs / pay_installment.rs
-//! for how a constant-seed PDA gets wired into an existing instruction
-//! without breaking the frozen v1 characterization suite. TVL cap
-//! enforcement and `stake_usdc` wiring are still open (see state.rs).
-
 use anchor_lang::prelude::*;
 
 use crate::constants::*;
@@ -120,17 +110,9 @@ pub struct UpdateRiskLimits<'info> {
     pub authority: Signer<'info>,
 }
 
-// ─── Shared helpers for wiring ProtocolConfig into money-moving instructions ──
-//
-// create_agreement / pay_installment / merchant_withdraw / cancel_agreement /
-// trigger_default all take `protocol_config` as an `UncheckedAccount` with a
-// constant PDA seed (see create_agreement.rs's doc comment for why: Anchor's
-// TS client auto-derives constant-seed PDAs even when a caller's
-// `.accounts()` never lists them, which is what keeps the frozen v1
-// characterization suite untouched while these instructions gain a new
-// account). These helpers centralize the "read raw account data, treat a
-// system-owned (uninitialized) PDA as no risk controls configured" pattern
-// instead of duplicating it five times.
+// Constant-seed `UncheckedAccount`: the Anchor TS client derives it even when
+// a caller never lists it, which leaves the frozen v1 suite untouched. A
+// system-owned (uninitialized) PDA means no risk controls are configured.
 
 /// Deserializes the config if the PDA is owned by this program (i.e.
 /// `init_protocol_config` has been called). Returns `None` for a

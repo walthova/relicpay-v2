@@ -19,13 +19,6 @@ use crate::math::{calculate_yield, installment_due_time};
 use crate::state::{AgreementState, BnplAgreement};
 
 pub fn handler(ctx: Context<PayInstallment>) -> Result<()> {
-    // v2.1: ProtocolConfig enforcement (DEVELOPMENT_PLAN.md v2.1 item 5),
-    // same constant-seed-PDA pattern as create_agreement.rs — an emergency
-    // pause halts further USDC moving into escrow on existing agreements
-    // too, not just new agreement creation. An uninitialized (system-owned)
-    // config PDA is treated as "no risk controls configured," so callers
-    // that predate `init_protocol_config` (or the frozen v1 characterization
-    // suite, which never lists this account) are unaffected.
     let config_info = ctx.accounts.protocol_config.to_account_info();
     let (next_installment, amount_due, is_last) =
         prepare_installment(&mut ctx.accounts.agreement, &config_info, ctx.program_id)?;
@@ -180,10 +173,8 @@ pub struct PayInstallment<'info> {
 
     pub token_program: Program<'info, Token>,
 
-    /// CHECK: v2.1 risk controls (see state.rs / protocol_config.rs and
-    /// create_agreement.rs for the constant-seed-PDA auto-derivation
-    /// pattern). Deliberately `UncheckedAccount` — the PDA may not exist yet.
-    /// `mut` so `apply_tvl_increase` can write the updated `current_tvl` back.
+    /// CHECK: constant-seed PDA; may be uninitialized (see `protocol_config.rs`).
+    /// `mut` so `apply_tvl_increase` can write `current_tvl`.
     #[account(mut, seeds = [SEED_PROTOCOL_CONFIG], bump)]
     pub protocol_config: UncheckedAccount<'info>,
 }

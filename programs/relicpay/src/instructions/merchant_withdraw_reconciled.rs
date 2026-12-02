@@ -2,7 +2,7 @@
 //!
 //! CONTEXT: `kamino_probe.rs` proved the manual-CPI mechanics as a
 //! standalone, permissionless crank — deliberately *not* wired into
-//! `merchant_withdraw` itself (see that module's DELIBERATE SCOPE note).
+//! `merchant_withdraw` itself.
 //! The 2026-09-11 fix closed the *correctness* gap (an agreement whose
 //! escrow got cranked into Kamino could get permanently stuck, unable to
 //! ever pay its merchant) but left a *two-transaction* UX: a keeper/merchant

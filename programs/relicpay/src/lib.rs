@@ -99,7 +99,7 @@ pub mod relicpay {
         instructions::update_pool_rate::handler(ctx, new_rate_bps)
     }
 
-    // ── v2.1: protocol-wide risk controls (ahead of real Kamino CPI yield) ──
+    // ── v2.1: protocol-wide risk controls ──
 
     /// Creates the singleton ProtocolConfig PDA. Caller becomes governance authority.
     pub fn init_protocol_config(ctx: Context<InitProtocolConfig>) -> Result<()> {
@@ -124,12 +124,6 @@ pub mod relicpay {
             tvl_cap,
         )
     }
-
-    // ── v2.1: KaminoConfig — landing pad for real Kamino Lend CPI ──
-    // (DEVELOPMENT_PLAN.md v2.1 items 1-3; see
-    // docs/design/KAMINO_CPI_INTEGRATION.md). No instruction reads this
-    // config yet — `enabled` defaults to false, so every existing code path
-    // is unaffected until the CPI call itself is wired in a future session.
 
     /// Creates the singleton KaminoConfig PDA. Caller becomes governance authority.
     pub fn init_kamino_config(ctx: Context<InitKaminoConfig>) -> Result<()> {
@@ -162,16 +156,8 @@ pub mod relicpay {
         )
     }
 
-    // ── v2.1: Kamino CPI proof-of-concept ──
-    // Proves the manual-CPI + fallback-on-failure mechanics end to end
-    // against a local mock Kamino program (see `instructions/kamino_probe.rs`
-    // and `docs/design/KAMINO_CPI_INTEGRATION.md`). NOT wired into
-    // create_agreement/pay_installment/merchant_withdraw — deliberately a
-    // standalone probe; see kamino_probe.rs module doc for why.
-
     /// Moves USDC already sitting in an agreement's escrow into a Kamino
-    /// (or mock-Kamino) reserve. Never fails the transaction on a CPI
-    /// error — emits a fallback event instead.
+    /// (or mock-Kamino) reserve.
     pub fn kamino_probe_deposit(ctx: Context<KaminoProbeDeposit>, amount: u64) -> Result<()> {
         instructions::kamino_probe::probe_deposit_handler(ctx, amount)
     }

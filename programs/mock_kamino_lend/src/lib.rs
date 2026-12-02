@@ -49,9 +49,6 @@ pub mod mock_kamino_lend {
         Ok(())
     }
 
-    /// Toggle the reserve's paused flag — the lever the fallback test
-    /// suite uses to force a deposit failure and prove Relic Pay catches it
-    /// instead of aborting the whole transaction.
     pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
         ctx.accounts.reserve.paused = paused;
         Ok(())

@@ -1,11 +1,3 @@
-//! v2.1: `KaminoConfig` governance PDA — landing pad for real Kamino Lend
-//! CPI (DEVELOPMENT_PLAN.md v2.1 items 1-3). See
-//! `docs/design/KAMINO_CPI_INTEGRATION.md` for the full technical design and
-//! `state.rs` for the account schema. No instruction reads this account yet
-//! (`enabled` defaults to `false`) — this ships the governance-controlled
-//! storage ahead of the CPI code that will consume it, the same sequencing
-//! already used for `ProtocolConfig` in this codebase.
-
 use anchor_lang::prelude::*;
 
 use crate::constants::*;
