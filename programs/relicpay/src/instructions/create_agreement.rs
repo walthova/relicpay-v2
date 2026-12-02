@@ -131,15 +131,6 @@ pub(crate) fn init_agreement(
         RelicPayError::InvalidMerchantName
     );
 
-    // v2.1: ProtocolConfig enforcement (DEVELOPMENT_PLAN.md v2.1 item 5).
-    // The config PDA is a constant-seed singleton, so the Anchor TS client
-    // auto-derives its address without callers needing to list it —
-    // the frozen v1 characterization suite never mentions this account and
-    // keeps working unchanged. Deployments that predate `init_protocol_config`
-    // (or localnet test runs before that instruction has been called) see an
-    // account owned by the System Program here, which read_config/
-    // check_not_paused treat as "no risk controls configured" rather than an
-    // error (see protocol_config.rs).
     check_not_paused(config_info, program_id)?;
     if let Some(config) = read_config(config_info, program_id)? {
         if config.max_agreement_deposit > 0 {
@@ -275,17 +266,8 @@ pub struct CreateAgreement<'info> {
     pub system_program: Program<'info, System>,
     pub rent: Sysvar<'info, Rent>,
 
-    /// CHECK: v2.1 risk controls (see state.rs / protocol_config.rs).
-    /// Constant PDA seed — no other account/instruction-arg dependency — so
-    /// Anchor's TS client auto-derives and injects this address even when
-    /// callers never list it in `.accounts()`. Deliberately `UncheckedAccount`,
-    /// not `Account<ProtocolConfig>`: the PDA may not exist yet (pre-governance
-    /// deployments, or any caller who hasn't called `init_protocol_config`),
-    /// and an `Account<T>` wrapper would hard-fail deserialization in that
-    /// case. The handler manually checks ownership and treats a
-    /// system-owned (uninitialized) account as "no risk controls configured."
-    /// `mut` so `apply_tvl_increase` can write the updated `current_tvl` back
-    /// (a no-op write when the PDA is uninitialized — see protocol_config.rs).
+    /// CHECK: constant-seed PDA; may be uninitialized (see `protocol_config.rs`).
+    /// `mut` so `apply_tvl_increase` can write `current_tvl`.
     #[account(mut, seeds = [SEED_PROTOCOL_CONFIG], bump)]
     pub protocol_config: UncheckedAccount<'info>,
 }

@@ -80,32 +80,10 @@ impl UserStake {
     pub const SIZE: usize = 8 + 32 + 8 + 8 + 8 + 1 + 1 + 16; // +16 reserved
 }
 
-/// v2.1: protocol-wide risk controls, laid down ahead of real Kamino CPI
-/// yield (see DEVELOPMENT_PLAN.md v2.1 item 5). A singleton PDA
-/// (seeds = ["protocol_config"]) governing an emergency pause switch and
-/// deposit/TVL caps.
+/// Pause switch and escrow deposit/TVL caps (seeds = ["protocol_config"]).
 ///
-/// Wired into `create_agreement` and `pay_installment` as a constant-seed PDA
-/// account (`UncheckedAccount`, no client-side change needed — Anchor's TS
-/// client auto-derives constant-seed PDAs even when the caller's
-/// `.accounts()` never mentions them, which is what keeps the frozen v1
-/// characterization suite untouched). `create_agreement` enforces `paused`
-/// and `max_agreement_deposit` (against `total_price`, the agreement's
-/// maximum ever exposure); `pay_installment` enforces `paused` on every
-/// subsequent payment too, so an emergency pause halts USDC moving into
-/// escrow on existing agreements, not just new agreement creation. An
-/// uninitialized (system-owned) PDA is treated as "no risk controls
-/// configured."
-///
-/// `tvl_cap` / `current_tvl` are now enforced end-to-end: every path that
-/// moves money in or out of escrow (create_agreement, pay_installment,
-/// merchant_withdraw, cancel_agreement, trigger_default) calls
-/// `apply_tvl_increase`/`apply_tvl_decrease` (protocol_config.rs) to keep
-/// `current_tvl` accurate and reject deposits that would breach `tvl_cap`.
-/// Not yet wired into `stake_usdc` (stake pool deposits are a separate token
-/// flow from BNPL escrow TVL). Real Kamino CPI (v2.1 items 1-3) will need to
-/// touch these same call sites again when escrow moves from raw USDC to
-/// kTokens, but the bookkeeping itself no longer waits on that work.
+/// Escrow flows enforce `tvl_cap` through `apply_tvl_increase` /
+/// `apply_tvl_decrease`. `stake_usdc` is a separate balance and is not included.
 #[account]
 pub struct ProtocolConfig {
     pub authority: Pubkey,          // governance wallet
@@ -120,29 +98,13 @@ impl ProtocolConfig {
     pub const SIZE: usize = 8 + 32 + 1 + 8 + 8 + 8 + 1 + 32; // +32 reserved
 }
 
-/// v2.1: landing pad for real Kamino Lend CPI (DEVELOPMENT_PLAN.md v2.1
-/// items 1-3). See `docs/design/KAMINO_CPI_INTEGRATION.md` for the full
-/// technical design (verified against Kamino's actual source, fetched
-/// 2026-07-14) — account layout for `deposit_reserve_liquidity` /
-/// `redeem_reserve_collateral`, the anchor-lang version-mismatch risk
-/// (0.32.1 here vs 0.29.0 in klend, meaning we can't use their typed
-/// `Program<'info, _>` wrappers and must build the CPI instruction
-/// manually), and why a cloned-devnet-market localnet test can't validate
-/// a real deposit (oracle staleness).
-///
-/// A singleton governance PDA (seeds = ["kamino_config"]), mirroring the
-/// exact `ProtocolConfig` pattern already used in this codebase: shipped
-/// ahead of the CPI code that will consume it, `enabled` defaults to
-/// `false` so an uninitialized or disabled config is a pure no-op and
-/// every code path today (raw-USDC escrow, simulated yield) is completely
-/// unaffected. No instruction reads this account yet — it exists so the
-/// next session's CPI call has a concrete place to source its target
-/// reserve/market accounts from, set once via governance instead of
-/// hardcoded per-instruction.
+/// Governance PDA for Kamino Lend CPI targets (seeds = ["kamino_config"]).
+/// Manual CPI and the oracle-staleness limit are documented in
+/// `kamino_cpi.rs` and `docs/design/KAMINO_CPI_INTEGRATION.md`.
 #[account]
 pub struct KaminoConfig {
     pub authority: Pubkey,                // governance wallet
-    pub enabled: bool,                    // master switch — false until CPI code lands
+    pub enabled: bool,                    // master switch for Kamino CPI
     pub kamino_program: Pubkey,           // klend program id (mainnet or devnet)
     pub lending_market: Pubkey,           // the Kamino market holding the USDC reserve
     pub lending_market_authority: Pubkey, // PDA: seeds = ["lma", lending_market]

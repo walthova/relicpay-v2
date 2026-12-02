@@ -134,10 +134,8 @@ pub struct CancelAgreement<'info> {
 
     pub token_program: Program<'info, Token>,
 
-    /// CHECK: v2.1 risk controls (see protocol_config.rs / create_agreement.rs
-    /// for the constant-seed-PDA auto-derivation pattern). Deliberately
-    /// `UncheckedAccount` — the PDA may not exist yet. `mut` so
-    /// `apply_tvl_decrease` can write the updated `current_tvl` back.
+    /// CHECK: constant-seed PDA; may be uninitialized (see `protocol_config.rs`).
+    /// `mut` so `apply_tvl_decrease` can write `current_tvl`.
     #[account(mut, seeds = [SEED_PROTOCOL_CONFIG], bump)]
     pub protocol_config: UncheckedAccount<'info>,
 }

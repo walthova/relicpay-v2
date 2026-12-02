@@ -1,115 +1,3 @@
-//! v2.1: proves the manual-CPI mechanics end to end against a local mock
-//! Kamino program (DEVELOPMENT_PLAN.md v2.1 items 1-3, "next" per
-//! docs/progress/2026-07-14.md). See `docs/design/KAMINO_CPI_INTEGRATION.md`
-//! and `kamino_cpi.rs`.
-//!
-//! CORRECTED 2026-08-05 (was wrong in the 2026-08-04 draft of this file):
-//! **a failed CPI aborts the whole transaction.** There is no try/catch
-//! across a CPI boundary on Solana — once `invoke_signed` actually executes
-//! the target program and that program returns an error, the transaction is
-//! done; the calling program never regains control to "catch" it and return
-//! `Ok(())` instead. An earlier version of this module wrapped
-//! `try_kamino_deposit`'s result in a `match` expecting to swallow a CPI
-//! failure and emit a `...Fallback` event in its place. That code compiled
-//! but does not do what its comments claimed — proven by a real test
-//! failure: pausing the mock reserve and calling `kamino_probe_deposit`
-//! surfaced the mock's `ReservePaused` `AnchorError` all the way to the
-//! client, exactly like any other failed instruction. See
-//! `KAMINO_CPI_INTEGRATION.md`'s "Runtime constraint" section for the full
-//! writeup and the two ways to actually deliver "never block a purchase on
-//! a DeFi dependency":
-//!   (a) **preflight** — read state that predicts the failure *before*
-//!       invoking, and skip the CPI entirely when it looks unusable. This
-//!       is what this module now does, and it is inherently limited: it
-//!       only catches failures you can predict by reading account state
-//!       ahead of time, never a failure that only shows up once the CPI
-//!       actually executes.
-//!   (b) **off the critical path** — move yield deposits into a separate
-//!       crank instruction/transaction, so a Kamino failure can never fail
-//!       a purchase transaction. This is the architecturally correct
-//!       answer and is NOT implemented here — flagged as the next step.
-//!
-//! GATED 2026-08-07 (was open in the 2026-08-05 draft): both instructions
-//! now require a `KaminoConfig` account and validate every Kamino target
-//! account passed by the caller (program, market, market authority,
-//! reserve, reserve liquidity supply, collateral mint) against the values
-//! governance set via `set_kamino_config`, and require `config.enabled`.
-//! Previously these were plain `UncheckedAccount`s trusted straight from
-//! the client — anyone could point `kamino_program` at an arbitrary
-//! program and this instruction would happily CPI into it and report
-//! success. This closes that gap: a caller can still choose to *call* the
-//! instruction, but the only accounts it will ever actually invoke are the
-//! ones governance approved. On a successful deposit the agreement's
-//! `yield_source` is flipped to `KAMINO_LEND` (DEVELOPMENT_PLAN.md v2.1
-//! item 4) so agreements record whether their yield is simulated or real.
-//!
-//! MADE PERMISSIONLESS 2026-09-09 (the previous draft's doc claimed this
-//! but the code still required `buyer.key() == agreement.buyer` on a
-//! signer field, which made the "anyone can crank this" claim false —
-//! caught while implementing option (b) from `kamino_cpi.rs`'s doc, "move
-//! yield deposits into a separate crank instruction/transaction, so a
-//! Kamino failure can never fail a purchase transaction"). Every account
-//! this instruction touches is either the governance-approved Kamino
-//! target set or a PDA the program itself controls (`escrow_usdc`,
-//! `escrow_kamino_collateral`) — no caller-supplied destination exists, so
-//! there is no additional risk in letting any funded keypair pay the (tiny,
-//! one-time) rent for `escrow_kamino_collateral`'s `init_if_needed` and
-//! submit the crank. The former `buyer: Signer` field is now `payer:
-//! Signer` with no ownership check against `agreement.buyer` — this is the
-//! actual "permissionless crank, off the critical path" pattern the design
-//! doc calls for. Wiring it into `create_agreement`/`pay_installment`
-//! money flow itself remains future work (see DELIBERATE SCOPE below,
-//! still true) — this instruction is still a standalone crank a keeper
-//! calls after the fact, not something either of those instructions invoke
-//! inline.
-//!
-//! REDEEM ALLOWED POST-COMPLETION 2026-09-11 (was Active-only before this):
-//! `kamino_probe_redeem` now also accepts `AgreementState::Completed`, not
-//! just `Active`. Reasoning: `pay_installment` flips Active -> Completed
-//! with zero Kamino awareness, so an agreement whose escrow was cranked
-//! into Kamino via `kamino_probe_deposit` while Active reaches Completed
-//! with its value split between `escrow_usdc` (raw) and
-//! `escrow_kamino_collateral` (Kamino kTokens) — but `merchant_withdraw`
-//! only ever reads `escrow_usdc.amount` and requires it to cover
-//! `total_price` (see DELIBERATE SCOPE below: merchant_withdraw itself is
-//! still not Kamino-aware). Without this change there was no way to get
-//! Kamino-deposited funds back into `escrow_usdc` once an agreement
-//! completed — `merchant_withdraw` would revert with `NothingToWithdraw`
-//! forever, stranding real money. The fix keeps this crank's existing
-//! permissionless, off-critical-path shape: a keeper/buyer/merchant calls
-//! `kamino_probe_redeem` once after completion (a second transaction) to
-//! reconcile the balance, then calls `merchant_withdraw` normally. Still
-//! deliberately excluded: `Defaulted` and `Cancelled` — see the inline
-//! comment on the state check in `probe_redeem_handler` for why those two
-//! have no such window. Making `merchant_withdraw` itself redeem inline
-//! (one transaction, no separate crank step) remains future work — see
-//! DELIBERATE SCOPE.
-//!
-//! DELIBERATE SCOPE: this is a standalone probe, not wired into
-//! `create_agreement` / `pay_installment` / `merchant_withdraw` yet. Wiring
-//! it into those would mean escrow's raw USDC balance no longer matches
-//! `escrow_deposited` once a deposit succeeds — every instruction that reads
-//! `escrow_usdc` directly (merchant_withdraw, trigger_default,
-//! cancel_agreement, close_agreement) would need a redemption step first.
-//! That's real, non-trivial design work of its own (and touches
-//! money-moving paths covered by the frozen characterization suite), so
-//! it's the explicit next step, not bundled into proving the CPI mechanics
-//! work. This probe:
-//!   - moves USDC that's *already* sitting in an agreement's escrow into
-//!     the mock Kamino reserve, minting the escrow a kToken balance
-//!     (`kamino_probe_deposit`), and back (`kamino_probe_redeem`)
-//!   - skips the CPI (emitting a `...Fallback` event, no state change) when
-//!     a preflight read of the reserve account shows it's paused — a real
-//!     CPI failure that only shows up mid-invoke still fails the whole
-//!     transaction, and correctly so
-//!   - is entirely additive: no existing instruction or account layout
-//!     changes, so the v1 characterization suite and all v2 tests are
-//!     unaffected
-//!
-//! CALLER: any funded keypair (permissionless crank — see "MADE
-//! PERMISSIONLESS 2026-09-09" above). This is a proof instruction, not a
-//! production money-flow entry point.
-
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Token, TokenAccount};
 
@@ -237,11 +125,8 @@ pub fn probe_deposit_handler(ctx: Context<KaminoProbeDeposit>, amount: u64) -> R
     ];
     let signer_seeds: &[&[&[u8]]] = &[seeds];
 
-    // Preflight (see module doc, option (a)): a predictable failure —
-    // reserve paused — is caught here by reading state, BEFORE invoking.
-    // Once we do invoke, a failure there is not catchable; we propagate it
-    // with `?` and let the transaction fail, which is the only honest
-    // option at that point.
+    // A paused reserve is skipped here, before invoke. A CPI error is not
+    // catchable and fails the transaction.
     if mock_reserve_looks_paused(&reserve_info) {
         emit!(KaminoDepositProbeFallback {
             agreement: agreement_key,
@@ -275,10 +160,9 @@ pub fn probe_redeem_handler(ctx: Context<KaminoProbeRedeem>, amount: u64) -> Res
     // USDC mid-agreement (e.g. before cancel_agreement / trigger_default,
     // both of which only move `escrow_usdc`'s raw balance and know nothing
     // about Kamino collateral). Completed: `pay_installment` moves
-    // Active -> Completed with no Kamino awareness (see kamino_probe.rs
-    // module doc, DELIBERATE SCOPE) — merchant_withdraw needs escrow_usdc's
-    // raw balance to cover `total_price`, so this crank must still be
-    // callable post-completion to redeem collateral back before the
+    // Active -> Completed with no Kamino awareness. `merchant_withdraw` needs
+    // `escrow_usdc`'s raw balance to cover `total_price`, so this crank must
+    // still be callable post-completion to redeem collateral back before the
     // merchant withdraws. Defaulted/Cancelled are deliberately excluded:
     // both of those instructions already zero `escrow_deposited` and drain
     // `escrow_usdc` in the same transaction that transitions state, so
@@ -375,8 +259,7 @@ pub struct KaminoProbeDeposit<'info> {
     pub agreement: Account<'info, BnplAgreement>,
 
     /// Permissionless crank caller — pays rent for `escrow_kamino_collateral`
-    /// if it doesn't exist yet. Not required to be the agreement's buyer;
-    /// see module doc, "MADE PERMISSIONLESS 2026-09-09".
+    /// if it doesn't exist yet. Not required to be the agreement's buyer.
     #[account(mut)]
     pub payer: Signer<'info>,
 
@@ -389,7 +272,7 @@ pub struct KaminoProbeDeposit<'info> {
 
     /// The governance-approved Kamino target set. Every account below is
     /// validated against this PDA (`require_matches_kamino_config`) before
-    /// anything is read or invoked — see module doc, "GATED 2026-08-07".
+    /// anything is read or invoked.
     #[account(
         seeds = [SEED_KAMINO_CONFIG],
         bump = config.bump,
