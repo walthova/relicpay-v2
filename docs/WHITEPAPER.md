@@ -291,7 +291,7 @@ The protocol fee is not yet implemented in v1. It will be introduced in v2 gover
 - Core BNPL instructions: create, pay, withdraw, default, cancel
 - Stake pool with tier-based discounts
 - Simulated yield (demo only)
-- Next.js demo frontend with Claude AI guide
+- Next.js demo frontend
 - Whitepaper + technical breakdown docs
 
 ### Phase 2 — Testnet
@@ -300,7 +300,6 @@ The protocol fee is not yet implemented in v1. It will be introduced in v2 gover
 - Develop the stake pool yield adapter and yield agent
 - Browser extension beta (Chrome)
 - IBG Collection merchant integration (first live merchant)
-- Claude-powered credit assessment layer
 
 ### Phase 3 — Mainnet
 - Independent smart contract audit before launch

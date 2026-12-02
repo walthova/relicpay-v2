@@ -145,8 +145,6 @@ Protocol parameters (yield rates, approved DeFi protocols, fee structures, disco
 
 13.2. The web application (relicpay.app) does not collect personally identifiable information beyond what is necessary to display your on-chain state.
 
-13.3. The Claude AI Guide feature sends conversation messages to Anthropic's API. See Anthropic's Privacy Policy at anthropic.com/privacy.
-
 ---
 
 ## 14. Jurisdiction and Disputes
