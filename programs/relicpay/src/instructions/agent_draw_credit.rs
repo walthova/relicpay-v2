@@ -6,7 +6,7 @@ use super::authorize_agent_credit::credit_authorized;
 use super::create_agreement::ProductIdSeed;
 use super::freeze_credit_default::grace_expiry;
 use crate::constants::*;
-use crate::credit::check_draw;
+use crate::credit::{check_draw, check_draw_slot, check_pool_guards};
 use crate::errors::RelicPayError;
 use crate::state::{
     AgentMandate, CreditConfig, CreditDraw, CreditDrawState, CreditLine, LendingPool, StakePool,
@@ -23,10 +23,13 @@ pub fn handler(
     let config = &ctx.accounts.credit_config;
     let line = &mut ctx.accounts.credit_line;
     let pool = &mut ctx.accounts.lending_pool;
-    let now = Clock::get()?.unix_timestamp;
+    let clock = Clock::get()?;
+    let now = clock.unix_timestamp;
+    let slot = clock.slot;
 
     require!(!config.paused, RelicPayError::CreditPaused);
     require!(!line.frozen, RelicPayError::CreditLineFrozen);
+    check_draw_slot(slot, line.last_draw_slot, pool.min_draw_slot_gap)?;
     require!(
         (MIN_INSTALLMENTS..=MAX_INSTALLMENTS).contains(&installment_count),
         RelicPayError::InvalidInstallments
@@ -51,6 +54,13 @@ pub fn handler(
         config.ltv_bps,
         line.outstanding_debt,
     )?;
+    check_pool_guards(
+        principal,
+        pool.total_liquidity,
+        pool.active_principal,
+        pool.max_draw_amount,
+        pool.max_utilization_bps,
+    )?;
     require!(
         principal <= ctx.accounts.lending_vault.amount,
         RelicPayError::InsufficientLendingLiquidity
@@ -63,8 +73,18 @@ pub fn handler(
         .total_lent
         .checked_add(principal)
         .ok_or(RelicPayError::MathOverflow)?;
+    pool.active_principal = pool
+        .active_principal
+        .checked_add(principal)
+        .ok_or(RelicPayError::MathOverflow)?;
     line.owner = ctx.accounts.owner.key();
     line.bump = ctx.bumps.credit_line;
+    line.last_draw_slot = slot;
+    line.min_unstake_slot = if pool.min_draw_slot_gap > 0 {
+        slot.checked_add(1).ok_or(RelicPayError::MathOverflow)?
+    } else {
+        0
+    };
     line.total_borrowed = line
         .total_borrowed
         .checked_add(principal)
@@ -82,6 +102,7 @@ pub fn handler(
         state: CreditDrawState::Active,
         product_id,
         bump: ctx.bumps.credit_draw,
+        created_slot: slot,
     });
 
     token::transfer(

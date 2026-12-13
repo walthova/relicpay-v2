@@ -36,6 +36,12 @@ pub fn handler(ctx: Context<UnstakeUsdc>, amount: u64) -> Result<()> {
         let data = ctx.accounts.credit_line.try_borrow_data()?;
         let line = CreditLine::try_deserialize(&mut &data[..])?;
         require!(!line.frozen, RelicPayError::CreditLineFrozen);
+        if line.min_unstake_slot > 0 {
+            require!(
+                clock.slot >= line.min_unstake_slot,
+                RelicPayError::SameSlotCreditActivity
+            );
+        }
         if line.outstanding_debt > 0 {
             let data = ctx.accounts.credit_config.try_borrow_data()?;
             let config = CreditConfig::try_deserialize(&mut &data[..])?;

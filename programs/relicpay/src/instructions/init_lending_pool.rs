@@ -14,6 +14,12 @@ pub fn init_lending_pool_handler(ctx: Context<InitLendingPool>) -> Result<()> {
         total_repaid: 0,
         bad_debt: 0,
         bump: ctx.bumps.lending_pool,
+        active_principal: 0,
+        max_draw_amount: 0,
+        max_utilization_bps: 0,
+        min_draw_slot_gap: 0,
+        pending_authority: None,
+        authority_epoch: 0,
     });
     Ok(())
 }

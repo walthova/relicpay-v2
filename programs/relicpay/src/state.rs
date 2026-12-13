@@ -90,6 +90,8 @@ pub struct CreditConfig {
     pub ltv_bps: u16,
     pub paused: bool,
     pub bump: u8,
+    pub pending_authority: Option<Pubkey>,
+    pub authority_epoch: u64,
 }
 
 #[account]
@@ -103,6 +105,8 @@ pub struct CreditLine {
     pub draws_repaid: u32,
     pub frozen: bool,
     pub bump: u8,
+    pub last_draw_slot: u64,
+    pub min_unstake_slot: u64,
 }
 
 #[account]
@@ -115,6 +119,12 @@ pub struct LendingPool {
     pub total_repaid: u64,
     pub bad_debt: u64,
     pub bump: u8,
+    pub active_principal: u64,
+    pub max_draw_amount: u64,
+    pub max_utilization_bps: u16,
+    pub min_draw_slot_gap: u64,
+    pub pending_authority: Option<Pubkey>,
+    pub authority_epoch: u64,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace)]
@@ -141,6 +151,7 @@ pub struct CreditDraw {
     #[max_len(MAX_PRODUCT_ID_LEN)]
     pub product_id: String,
     pub bump: u8,
+    pub created_slot: u64,
 }
 
 /// v2.1: protocol-wide risk controls, laid down ahead of real Kamino CPI
