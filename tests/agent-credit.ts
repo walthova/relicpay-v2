@@ -146,8 +146,12 @@ describe("agent credit: upfront lending pool", () => {
       mandate, owner: owner.publicKey, agent: agent.publicKey, ownerUsdc,
     }).signers([owner]).rpc();
 
-  const authorizeCredit = (owner: Keypair, mandate: PublicKey) =>
-    local.program.methods.authorizeAgentCredit().accountsPartial({
+  const mandateGeneration = async (mandate: PublicKey) =>
+    (await local.program.account.mandateGeneration.fetch(pda("mandate_generation", mandate.toBuffer())) as any)
+      .generation as anchor.BN;
+
+  const authorizeCredit = async (owner: Keypair, mandate: PublicKey) =>
+    local.program.methods.authorizeAgentCredit(await mandateGeneration(mandate)).accountsPartial({
       owner: owner.publicKey, mandate,
     }).signers([owner]).rpc();
 
@@ -361,6 +365,34 @@ describe("agent credit: upfront lending pool", () => {
       }).signers([owner]).rpc();
       await createMandate(owner, ownerUsdc, mandate);
       await expectError(() => draw("recreated", usdc(1)), "CreditNotAuthorized");
+    });
+
+    it("rejects a signed credit grant for a prior instance of the same mandate PDA", async () => {
+      const { owner, ownerUsdc, mandate } = borrower;
+      const oldGeneration = await mandateGeneration(mandate);
+      const method = local.program.methods.authorizeAgentCredit(oldGeneration);
+      const stale = new Transaction({
+        feePayer: payer.publicKey,
+        ...(await local.connection.getLatestBlockhash()),
+      }).add(await method.accountsPartial({ owner: owner.publicKey, mandate }).instruction());
+      stale.sign(payer, owner);
+      const approval = stale.serialize();
+
+      await local.program.methods.revokeAgentMandate().accounts({
+        mandate, owner: owner.publicKey, ownerUsdc,
+      }).signers([owner]).rpc();
+      const close = await local.program.methods.closeAgentMandate().accounts({
+        mandate, owner: owner.publicKey,
+      }).instruction();
+      const recreate = await local.program.methods.createAgentMandate(limits()).accounts({
+        mandate, owner: owner.publicKey, agent: agent.publicKey, ownerUsdc,
+      }).instruction();
+      await local.provider.sendAndConfirm(new Transaction().add(close, recreate), [owner]);
+      assert.equal((await mandateGeneration(mandate)).toString(), oldGeneration.addn(1).toString());
+      await expectError(() => local.connection.sendRawTransaction(approval), "CreditMandateGenerationMismatch");
+      await expectError(() => draw("stale-grant", usdc(1)), "CreditNotAuthorized");
+      await authorizeCredit(owner, mandate);
+      await draw("fresh-grant", usdc(1));
     });
 
     it("lets only the owner close a settled draw, recover rent, and reuse its product ID", async () => {

@@ -25,13 +25,14 @@ use anchor_lang::prelude::*;
 use anchor_lang::solana_program::program_option::COption;
 use anchor_spl::token::{self, Approve, Revoke, Token, TokenAccount, Transfer};
 
+use super::authorize_agent_credit::initialize_credit_generation;
 use crate::constants::*;
 use crate::errors::RelicPayError;
 use crate::events::{AgentMandateRevoked, AgentMandateSet, AgentPurchase};
 use crate::instructions::create_agreement::{
     finish_agreement, init_agreement, AgreementParams, ProductIdSeed,
 };
-use crate::state::{AgentMandate, BnplAgreement};
+use crate::state::{AgentMandate, BnplAgreement, MandateGeneration};
 
 /// Owner-chosen limits, shared by create and update.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -109,7 +110,12 @@ pub fn create_handler(ctx: Context<CreateAgentMandate>, limits: MandateLimits) -
     let now = Clock::get()?.unix_timestamp;
     validate(&limits, now)?;
 
+    let generation = &mut ctx.accounts.mandate_generation.generation;
+    *generation = generation
+        .checked_add(1)
+        .ok_or(RelicPayError::MathOverflow)?;
     let mandate = &mut ctx.accounts.mandate;
+    initialize_credit_generation(&mandate.to_account_info(), *generation)?;
     mandate.owner = ctx.accounts.owner.key();
     mandate.agent = ctx.accounts.agent.key();
     apply_limits(mandate, limits);
@@ -154,6 +160,14 @@ pub struct CreateAgentMandate<'info> {
 
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
+    #[account(
+        init_if_needed,
+        payer = owner,
+        space = 8 + MandateGeneration::INIT_SPACE,
+        seeds = [SEED_MANDATE_GENERATION, mandate.key().as_ref()],
+        bump
+    )]
+    pub mandate_generation: Account<'info, MandateGeneration>,
 }
 
 // ─── update_agent_mandate ────────────────────────────────────────────────────

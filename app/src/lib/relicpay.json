@@ -552,7 +552,12 @@
           }
         }
       ],
-      "args": []
+      "args": [
+        {
+          "name": "expected_generation",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "cancel_agreement",
@@ -1232,6 +1237,41 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "mandate_generation",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  109,
+                  97,
+                  110,
+                  100,
+                  97,
+                  116,
+                  101,
+                  95,
+                  103,
+                  101,
+                  110,
+                  101,
+                  114,
+                  97,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "mandate"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -5143,6 +5183,19 @@
       ]
     },
     {
+      "name": "MandateGeneration",
+      "discriminator": [
+        50,
+        166,
+        18,
+        255,
+        208,
+        144,
+        222,
+        81
+      ]
+    },
+    {
       "name": "ProtocolConfig",
       "discriminator": [
         207,
@@ -5726,6 +5779,11 @@
       "code": 6045,
       "name": "CreditNotAuthorized",
       "msg": "The mandate owner has not authorized credit draws"
+    },
+    {
+      "code": 6046,
+      "name": "CreditMandateGenerationMismatch",
+      "msg": "Credit approval does not match this mandate generation"
     }
   ],
   "types": [
@@ -6548,6 +6606,18 @@
           {
             "name": "bump",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MandateGeneration",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "generation",
+            "type": "u64"
           }
         ]
       }

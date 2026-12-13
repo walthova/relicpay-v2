@@ -11,6 +11,7 @@ pub const SEED_PROTOCOL_CONFIG: &[u8] = b"protocol_config";
 pub const SEED_KAMINO_CONFIG: &[u8] = b"kamino_config";
 pub const SEED_KAMINO_COLLATERAL: &[u8] = b"kamino_collateral";
 pub const SEED_AGENT_MANDATE: &[u8] = b"agent_mandate";
+pub const SEED_MANDATE_GENERATION: &[u8] = b"mandate_generation";
 pub const SEED_CREDIT_CONFIG: &[u8] = b"credit_config";
 pub const SEED_CREDIT_LINE: &[u8] = b"credit_line";
 pub const SEED_CREDIT_DRAW: &[u8] = b"credit_draw";

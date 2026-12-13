@@ -314,8 +314,14 @@ pub mod relicpay {
         instructions::fund_lending_pool::fund_lending_pool_handler(ctx, amount)
     }
 
-    pub fn authorize_agent_credit(ctx: Context<AuthorizeAgentCredit>) -> Result<()> {
-        instructions::authorize_agent_credit::authorize_agent_credit_handler(ctx)
+    pub fn authorize_agent_credit(
+        ctx: Context<AuthorizeAgentCredit>,
+        expected_generation: u64,
+    ) -> Result<()> {
+        instructions::authorize_agent_credit::authorize_agent_credit_handler(
+            ctx,
+            expected_generation,
+        )
     }
 
     pub fn agent_draw_credit(

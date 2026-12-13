@@ -261,3 +261,9 @@ impl AgentMandate {
         + 8 + 1 + 32                   // created_at, bump, owner_usdc
         + 32; // reserved for future fields (agent identity / reputation)
 }
+
+#[account]
+#[derive(InitSpace)]
+pub struct MandateGeneration {
+    pub generation: u64,
+}

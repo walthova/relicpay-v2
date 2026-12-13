@@ -101,4 +101,6 @@ pub enum RelicPayError {
     CreditMintMismatch,
     #[msg("The mandate owner has not authorized credit draws")]
     CreditNotAuthorized,
+    #[msg("Credit approval does not match this mandate generation")]
+    CreditMandateGenerationMismatch,
 }
