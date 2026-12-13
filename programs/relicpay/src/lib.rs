@@ -355,4 +355,47 @@ pub mod relicpay {
     pub fn settle_credit_default(ctx: Context<SettleCreditDefault>) -> Result<()> {
         instructions::settle_credit_default::settle_handler(ctx)
     }
+
+    pub fn set_credit_paused(ctx: Context<SetCreditPaused>, paused: bool) -> Result<()> {
+        instructions::set_credit_paused::set_credit_paused_handler(ctx, paused)
+    }
+
+    pub fn update_lending_pool_guards(
+        ctx: Context<UpdateLendingPoolGuards>,
+        max_draw_amount: u64,
+        max_utilization_bps: u16,
+        min_draw_slot_gap: u64,
+    ) -> Result<()> {
+        instructions::update_lending_pool_guards::update_lending_pool_guards_handler(
+            ctx,
+            max_draw_amount,
+            max_utilization_bps,
+            min_draw_slot_gap,
+        )
+    }
+
+    pub fn propose_credit_authority(
+        ctx: Context<ProposeCreditAuthority>,
+        new_authority: Option<Pubkey>,
+    ) -> Result<()> {
+        instructions::propose_credit_authority::propose_credit_authority_handler(ctx, new_authority)
+    }
+
+    pub fn accept_credit_authority(ctx: Context<AcceptCreditAuthority>) -> Result<()> {
+        instructions::accept_credit_authority::accept_credit_authority_handler(ctx)
+    }
+
+    pub fn propose_lending_pool_authority(
+        ctx: Context<ProposeLendingPoolAuthority>,
+        new_authority: Option<Pubkey>,
+    ) -> Result<()> {
+        instructions::propose_lending_pool_authority::propose_lending_pool_authority_handler(
+            ctx,
+            new_authority,
+        )
+    }
+
+    pub fn accept_lending_pool_authority(ctx: Context<AcceptLendingPoolAuthority>) -> Result<()> {
+        instructions::accept_lending_pool_authority::accept_lending_pool_authority_handler(ctx)
+    }
 }

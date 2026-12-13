@@ -98,6 +98,95 @@ pub fn apply_repayment(debt: u64, payment: u64) -> Result<u64> {
     u64::try_from(remaining).map_err(|_| RelicPayError::MathOverflow.into())
 }
 
+/// Blocks same-slot credit draws and enforces a multi-slot cooldown between
+/// draws on the same credit line when `min_draw_slot_gap > 0`.
+pub fn check_draw_slot(
+    current_slot: u64,
+    last_draw_slot: u64,
+    min_draw_slot_gap: u64,
+) -> Result<()> {
+    if min_draw_slot_gap == 0 || last_draw_slot == 0 {
+        return Ok(());
+    }
+    let earliest_slot = last_draw_slot
+        .checked_add(min_draw_slot_gap)
+        .ok_or(RelicPayError::MathOverflow)?;
+    require!(
+        current_slot >= earliest_slot,
+        RelicPayError::SameSlotCreditActivity
+    );
+    Ok(())
+}
+
+/// Blocks credit actions (repayment or collateral unstake) in the same slot as
+/// a recorded draw to prevent single-slot flash-loan round trips.
+pub fn check_same_slot_activity(current_slot: u64, recorded_slot: u64) -> Result<()> {
+    if recorded_slot > 0 {
+        require!(
+            current_slot > recorded_slot,
+            RelicPayError::SameSlotCreditActivity
+        );
+    }
+    Ok(())
+}
+
+/// Enforces lending-pool per-draw cap, available liquidity, and utilization cap
+/// using exact `u128` cross-multiplication.
+///
+/// A cap value of `0` disables that cap.
+pub fn check_pool_guards(
+    principal: u64,
+    total_liquidity: u64,
+    active_principal: u64,
+    max_draw_amount: u64,
+    max_utilization_bps: u16,
+) -> Result<()> {
+    require!(principal > 0, RelicPayError::InvalidAmount);
+    if max_draw_amount > 0 {
+        require!(principal <= max_draw_amount, RelicPayError::DrawCapExceeded);
+    }
+    require!(
+        principal <= total_liquidity,
+        RelicPayError::InsufficientLendingLiquidity
+    );
+    if max_utilization_bps > 0 {
+        require!(
+            u128::from(max_utilization_bps) <= BPS_DIVISOR,
+            RelicPayError::InvalidUtilizationCap
+        );
+        let total_assets = u128::from(total_liquidity)
+            .checked_add(u128::from(active_principal))
+            .ok_or(RelicPayError::MathOverflow)?;
+        let new_active = u128::from(active_principal)
+            .checked_add(u128::from(principal))
+            .ok_or(RelicPayError::MathOverflow)?;
+        let lhs = new_active
+            .checked_mul(BPS_DIVISOR)
+            .ok_or(RelicPayError::MathOverflow)?;
+        let rhs = total_assets
+            .checked_mul(u128::from(max_utilization_bps))
+            .ok_or(RelicPayError::MathOverflow)?;
+        require!(lhs <= rhs, RelicPayError::UtilizationCapExceeded);
+    }
+    Ok(())
+}
+
+/// Validates a proposed authority rotation target. `None` cancels a pending
+/// rotation; `Some(candidate)` must be non-default and differ from the active
+/// authority.
+pub fn validate_authority_proposal(
+    current_authority: Pubkey,
+    proposed: Option<Pubkey>,
+) -> Result<()> {
+    if let Some(candidate) = proposed {
+        require!(
+            candidate != Pubkey::default() && candidate != current_authority,
+            RelicPayError::InvalidAuthorityRotation
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -339,5 +428,104 @@ mod tests {
             400 * USDC
         );
         assert_eq!(max_unstake(collateral, ltv_bps, debt).unwrap(), collateral);
+    }
+
+    #[test]
+    fn draw_slot_blocks_same_slot_and_enforces_cooldown() {
+        // First draw on a fresh credit line or disabled guard (gap 0) is allowed.
+        assert!(check_draw_slot(100, 0, 0).is_ok());
+        assert!(check_draw_slot(100, 0, 10).is_ok());
+        assert!(check_draw_slot(100, 100, 0).is_ok());
+
+        // Gap 1 blocks same-slot draws and allows the next slot.
+        assert_eq!(
+            check_draw_slot(100, 100, 1).unwrap_err(),
+            error!(RelicPayError::SameSlotCreditActivity)
+        );
+        assert!(check_draw_slot(101, 100, 1).is_ok());
+
+        // Multi-slot cooldown blocks slots before last_draw_slot + gap.
+        assert_eq!(
+            check_draw_slot(104, 100, 5).unwrap_err(),
+            error!(RelicPayError::SameSlotCreditActivity)
+        );
+        assert!(check_draw_slot(105, 100, 5).is_ok());
+
+        // Overflowing gap fails with MathOverflow instead of wrapping.
+        assert_eq!(
+            check_draw_slot(u64::MAX, u64::MAX, 1).unwrap_err(),
+            error!(RelicPayError::MathOverflow)
+        );
+
+        // Same-slot activity helper allows unrecorded slot 0 and later slots, blocks same slot.
+        assert!(check_same_slot_activity(100, 0).is_ok());
+        assert_eq!(
+            check_same_slot_activity(100, 100).unwrap_err(),
+            error!(RelicPayError::SameSlotCreditActivity)
+        );
+        assert!(check_same_slot_activity(101, 100).is_ok());
+    }
+
+    #[test]
+    fn pool_guards_enforce_draw_cap_and_utilization_boundaries() {
+        let pool_liq = 1_000 * USDC;
+
+        // Disabled caps (0) allow drawing up to full liquidity.
+        assert!(check_pool_guards(pool_liq, pool_liq, 0, 0, 0).is_ok());
+        assert_eq!(
+            check_pool_guards(pool_liq + 1, pool_liq, 0, 0, 0).unwrap_err(),
+            error!(RelicPayError::InsufficientLendingLiquidity)
+        );
+        assert_eq!(
+            check_pool_guards(0, pool_liq, 0, 0, 0).unwrap_err(),
+            error!(RelicPayError::InvalidAmount)
+        );
+
+        // Per-draw cap allows exact cap and rejects 1 base unit over.
+        assert!(check_pool_guards(250 * USDC, pool_liq, 0, 250 * USDC, 0).is_ok());
+        assert_eq!(
+            check_pool_guards(250 * USDC + 1, pool_liq, 0, 250 * USDC, 0).unwrap_err(),
+            error!(RelicPayError::DrawCapExceeded)
+        );
+
+        // Utilization cap at 80% (8,000 bps) on 1,000 USDC total assets.
+        assert!(check_pool_guards(800 * USDC, pool_liq, 0, 0, 8_000).is_ok());
+        assert_eq!(
+            check_pool_guards(800 * USDC + 1, pool_liq, 0, 0, 8_000).unwrap_err(),
+            error!(RelicPayError::UtilizationCapExceeded)
+        );
+
+        // With 600 USDC active and 400 USDC liquid (1,000 total assets), 200 more hits exact 80%.
+        assert!(check_pool_guards(200 * USDC, 400 * USDC, 600 * USDC, 0, 8_000).is_ok());
+        assert_eq!(
+            check_pool_guards(200 * USDC + 1, 400 * USDC, 600 * USDC, 0, 8_000).unwrap_err(),
+            error!(RelicPayError::UtilizationCapExceeded)
+        );
+
+        // Invalid utilization cap above 10,000 bps is rejected.
+        assert_eq!(
+            check_pool_guards(1, pool_liq, 0, 0, 10_001).unwrap_err(),
+            error!(RelicPayError::InvalidUtilizationCap)
+        );
+
+        // Large u64::MAX values do not overflow u128 cross-multiplication.
+        assert!(check_pool_guards(1, u64::MAX, u64::MAX, 0, 10_000).is_ok());
+    }
+
+    #[test]
+    fn authority_proposal_rejects_default_and_self_and_allows_cancel() {
+        let current = Pubkey::new_from_array([1u8; 32]);
+        let next = Pubkey::new_from_array([2u8; 32]);
+
+        assert!(validate_authority_proposal(current, Some(next)).is_ok());
+        assert!(validate_authority_proposal(current, None).is_ok());
+        assert_eq!(
+            validate_authority_proposal(current, Some(current)).unwrap_err(),
+            error!(RelicPayError::InvalidAuthorityRotation)
+        );
+        assert_eq!(
+            validate_authority_proposal(current, Some(Pubkey::default())).unwrap_err(),
+            error!(RelicPayError::InvalidAuthorityRotation)
+        );
     }
 }

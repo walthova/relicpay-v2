@@ -191,3 +191,51 @@ pub struct AgentPurchase {
     pub owner_cosigned: bool,
     pub period_spent: u64,
 }
+
+// Lending-pool security guards and authority rotation
+
+#[event]
+pub struct CreditPauseUpdated {
+    pub config: Pubkey,
+    pub authority: Pubkey,
+    pub paused: bool,
+}
+
+#[event]
+pub struct LendingPoolGuardsUpdated {
+    pub lending_pool: Pubkey,
+    pub authority: Pubkey,
+    pub max_draw_amount: u64,
+    pub max_utilization_bps: u16,
+    pub min_draw_slot_gap: u64,
+}
+
+#[event]
+pub struct CreditAuthorityProposed {
+    pub config: Pubkey,
+    pub current_authority: Pubkey,
+    pub pending_authority: Option<Pubkey>,
+}
+
+#[event]
+pub struct CreditAuthorityRotated {
+    pub config: Pubkey,
+    pub old_authority: Pubkey,
+    pub new_authority: Pubkey,
+    pub authority_epoch: u64,
+}
+
+#[event]
+pub struct LendingPoolAuthorityProposed {
+    pub lending_pool: Pubkey,
+    pub current_authority: Pubkey,
+    pub pending_authority: Option<Pubkey>,
+}
+
+#[event]
+pub struct LendingPoolAuthorityRotated {
+    pub lending_pool: Pubkey,
+    pub old_authority: Pubkey,
+    pub new_authority: Pubkey,
+    pub authority_epoch: u64,
+}

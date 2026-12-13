@@ -77,6 +77,10 @@ pub fn settle_handler(ctx: Context<SettleCreditDefault>) -> Result<()> {
         .total_liquidity
         .checked_add(recovered)
         .ok_or(RelicPayError::MathOverflow)?;
+    lending_pool.active_principal = lending_pool
+        .active_principal
+        .checked_sub(remaining)
+        .ok_or(RelicPayError::MathOverflow)?;
     lending_pool.bad_debt = lending_pool
         .bad_debt
         .checked_add(shortfall)

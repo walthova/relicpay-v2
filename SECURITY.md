@@ -13,7 +13,9 @@ Please report privately through GitHub's [private vulnerability reporting](https
 - **Checked arithmetic.** Overflow returns `MathOverflow`. The reward calculation explicitly treats a vault balance below total staked as zero surplus.
 - **Governance singletons are deployer-gated.** `init_protocol_config` and `init_kamino_config` require the program upgrade authority to sign, so nobody can front-run initialization after deploy.
 - **Kamino CPI targets are allow-listed.** Every Kamino account is checked against the governance-set `KaminoConfig` before any CPI. A mismatch reverts.
-- **Emergency controls.** `ProtocolConfig` provides a pause switch, a per-agreement deposit cap and a protocol-wide TVL cap, enforced on every escrow inflow.
+- **Emergency controls.** `ProtocolConfig` provides a pause switch, a per-agreement deposit cap and a protocol-wide TVL cap, enforced on every escrow inflow. `CreditConfig` provides an emergency pause switch (`set_credit_paused`) that blocks new credit draws while keeping repayments, closing draws, collateral unstaking, and default settlement available.
+- **Lending-pool safety guards.** `LendingPool` supports a per-draw cap (`max_draw_amount`), a pool utilization cap (`max_utilization_bps`), and a slot cooldown (`min_draw_slot_gap`) that blocks same-slot multi-draw, draw-and-repay, and draw-and-unstake flash-loan bundles when enabled.
+- **Two-step authority rotation.** `CreditConfig` and `LendingPool` support two-step propose/accept authority rotation (`propose_*_authority` and `accept_*_authority`) with a monotonic `authority_epoch` so signing keys can be rotated cleanly (including future post-quantum key migration) without risking single-transaction lockout.
 
 ## Known limitations
 
@@ -25,7 +27,7 @@ These are tracked deliberately and must be resolved before mainnet:
 | Stake pool yield | Demo rewards are simulated. A full unstake pays rewards only from the pre-withdrawal surplus: the `pool_vault` balance above `total_staked`. A plain USDC transfer into `pool_vault` funds shared rewards without increasing principal. Unfunded rewards remain accrued; a later `unstake_usdc(0)` can collect them without a new deposit. There is no admin surplus withdrawal. | Build and validate a real stake yield adapter and the yield agent, both in development. No live yield or fixed APY. |
 | `create_agreement` mint | `usdc_mint` is caller-chosen. Merchants and checkout integrations must verify `agreement.usdc_mint` before treating an agreement as paid. | Pin the accepted mint(s) in `ProtocolConfig`. |
 | Kamino pause preflight | `mock_reserve_looks_paused` reads a byte offset from the **mock** reserve layout. Against the real klend reserve it is a heuristic, not a guarantee. A real mid-CPI failure still reverts the whole transaction. | Read the real klend reserve status field before mainnet. |
-| Governance keys | Authorities are single keys. | Move upgrade and governance authority to a multisig (for example Squads) before mainnet. |
+| Governance keys | Authorities are single keys on localnet (`CreditConfig` and `LendingPool` support two-step authority rotation with `authority_epoch`). | Move upgrade and governance authority to a multisig (for example Squads) before mainnet and rotate keys via the two-step rotation flow. |
 | Demo app | `/api/claude` uses an in-memory, per-instance rate limiter. | Use a shared store (for example Upstash) if the demo gets real traffic. |
 
 ## Credit line (localnet)

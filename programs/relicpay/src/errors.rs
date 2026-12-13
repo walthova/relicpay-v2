@@ -103,4 +103,15 @@ pub enum RelicPayError {
     CreditNotAuthorized,
     #[msg("Credit approval does not match this mandate generation")]
     CreditMandateGenerationMismatch,
+    // Lending-pool security guards and authority rotation
+    #[msg("Credit activity is blocked within the same slot or cooldown window")]
+    SameSlotCreditActivity,
+    #[msg("Draw exceeds the lending pool per-draw cap")]
+    DrawCapExceeded,
+    #[msg("Draw would exceed the lending pool utilization cap")]
+    UtilizationCapExceeded,
+    #[msg("Utilization cap must be 10,000 bps or less")]
+    InvalidUtilizationCap,
+    #[msg("Proposed authority cannot be the current authority or default address")]
+    InvalidAuthorityRotation,
 }

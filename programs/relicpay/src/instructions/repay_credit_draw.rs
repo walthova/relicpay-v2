@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Token, TokenAccount, Transfer};
 
 use crate::constants::*;
-use crate::credit::apply_repayment;
+use crate::credit::{apply_repayment, check_same_slot_activity};
 use crate::errors::RelicPayError;
 use crate::state::{CreditDraw, CreditDrawState, CreditLine, LendingPool};
 
@@ -14,6 +14,9 @@ pub fn handler(ctx: Context<RepayCreditDraw>, payment: u64) -> Result<()> {
         draw.state == CreditDrawState::Active,
         RelicPayError::InvalidCreditDrawState
     );
+    if pool.min_draw_slot_gap > 0 {
+        check_same_slot_activity(Clock::get()?.slot, draw.created_slot)?;
+    }
     let remaining = draw
         .principal
         .checked_sub(draw.amount_repaid)
@@ -42,6 +45,10 @@ pub fn handler(ctx: Context<RepayCreditDraw>, payment: u64) -> Result<()> {
     pool.total_liquidity = pool
         .total_liquidity
         .checked_add(payment)
+        .ok_or(RelicPayError::MathOverflow)?;
+    pool.active_principal = pool
+        .active_principal
+        .checked_sub(payment)
         .ok_or(RelicPayError::MathOverflow)?;
 
     token::transfer(

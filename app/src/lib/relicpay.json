@@ -8,6 +8,97 @@
   },
   "instructions": [
     {
+      "name": "accept_credit_authority",
+      "discriminator": [
+        24,
+        251,
+        163,
+        206,
+        22,
+        64,
+        14,
+        236
+      ],
+      "accounts": [
+        {
+          "name": "credit_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "new_authority",
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "accept_lending_pool_authority",
+      "discriminator": [
+        107,
+        9,
+        178,
+        34,
+        178,
+        111,
+        199,
+        253
+      ],
+      "accounts": [
+        {
+          "name": "lending_pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "new_authority",
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "agent_create_agreement",
       "docs": [
         "The agent opens a BNPL agreement for its owner, inside the mandate."
@@ -3627,6 +3718,111 @@
       "args": []
     },
     {
+      "name": "propose_credit_authority",
+      "discriminator": [
+        227,
+        156,
+        58,
+        15,
+        35,
+        9,
+        98,
+        196
+      ],
+      "accounts": [
+        {
+          "name": "credit_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "new_authority",
+          "type": {
+            "option": "pubkey"
+          }
+        }
+      ]
+    },
+    {
+      "name": "propose_lending_pool_authority",
+      "discriminator": [
+        89,
+        24,
+        162,
+        185,
+        19,
+        49,
+        161,
+        32
+      ],
+      "accounts": [
+        {
+          "name": "lending_pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "new_authority",
+          "type": {
+            "option": "pubkey"
+          }
+        }
+      ]
+    },
+    {
       "name": "repay_credit_draw",
       "discriminator": [
         8,
@@ -3847,6 +4043,57 @@
         }
       ],
       "args": []
+    },
+    {
+      "name": "set_credit_paused",
+      "discriminator": [
+        34,
+        54,
+        130,
+        227,
+        217,
+        1,
+        211,
+        12
+      ],
+      "accounts": [
+        {
+          "name": "credit_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "paused",
+          "type": "bool"
+        }
+      ]
     },
     {
       "name": "set_kamino_config",
@@ -4978,6 +5225,64 @@
       ]
     },
     {
+      "name": "update_lending_pool_guards",
+      "discriminator": [
+        1,
+        246,
+        18,
+        195,
+        8,
+        210,
+        188,
+        2
+      ],
+      "accounts": [
+        {
+          "name": "lending_pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true
+        }
+      ],
+      "args": [
+        {
+          "name": "max_draw_amount",
+          "type": "u64"
+        },
+        {
+          "name": "max_utilization_bps",
+          "type": "u16"
+        },
+        {
+          "name": "min_draw_slot_gap",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "update_pool_rate",
       "docs": [
         "Stake pool authority sets the capped simulated demo rate."
@@ -5341,6 +5646,45 @@
       ]
     },
     {
+      "name": "CreditAuthorityProposed",
+      "discriminator": [
+        166,
+        196,
+        143,
+        60,
+        168,
+        18,
+        27,
+        69
+      ]
+    },
+    {
+      "name": "CreditAuthorityRotated",
+      "discriminator": [
+        83,
+        88,
+        159,
+        114,
+        104,
+        174,
+        83,
+        238
+      ]
+    },
+    {
+      "name": "CreditPauseUpdated",
+      "discriminator": [
+        125,
+        103,
+        180,
+        45,
+        91,
+        254,
+        239,
+        89
+      ]
+    },
+    {
       "name": "InstallmentPaid",
       "discriminator": [
         247,
@@ -5429,6 +5773,45 @@
         45,
         72,
         109
+      ]
+    },
+    {
+      "name": "LendingPoolAuthorityProposed",
+      "discriminator": [
+        26,
+        228,
+        95,
+        38,
+        130,
+        223,
+        165,
+        254
+      ]
+    },
+    {
+      "name": "LendingPoolAuthorityRotated",
+      "discriminator": [
+        217,
+        108,
+        51,
+        251,
+        41,
+        63,
+        183,
+        138
+      ]
+    },
+    {
+      "name": "LendingPoolGuardsUpdated",
+      "discriminator": [
+        79,
+        217,
+        62,
+        217,
+        108,
+        164,
+        189,
+        35
       ]
     },
     {
@@ -5784,6 +6167,31 @@
       "code": 6046,
       "name": "CreditMandateGenerationMismatch",
       "msg": "Credit approval does not match this mandate generation"
+    },
+    {
+      "code": 6047,
+      "name": "SameSlotCreditActivity",
+      "msg": "Credit activity is blocked within the same slot or cooldown window"
+    },
+    {
+      "code": 6048,
+      "name": "DrawCapExceeded",
+      "msg": "Draw exceeds the lending pool per-draw cap"
+    },
+    {
+      "code": 6049,
+      "name": "UtilizationCapExceeded",
+      "msg": "Draw would exceed the lending pool utilization cap"
+    },
+    {
+      "code": 6050,
+      "name": "InvalidUtilizationCap",
+      "msg": "Utilization cap must be 10,000 bps or less"
+    },
+    {
+      "code": 6051,
+      "name": "InvalidAuthorityRotation",
+      "msg": "Proposed authority cannot be the current authority or default address"
     }
   ],
   "types": [
@@ -6234,6 +6642,52 @@
       }
     },
     {
+      "name": "CreditAuthorityProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "config",
+            "type": "pubkey"
+          },
+          {
+            "name": "current_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_authority",
+            "type": {
+              "option": "pubkey"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreditAuthorityRotated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "config",
+            "type": "pubkey"
+          },
+          {
+            "name": "old_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "new_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority_epoch",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "CreditConfig",
       "type": {
         "kind": "struct",
@@ -6257,6 +6711,16 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "pending_authority",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "authority_epoch",
+            "type": "u64"
           }
         ]
       }
@@ -6317,6 +6781,10 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "created_slot",
+            "type": "u64"
           }
         ]
       }
@@ -6377,6 +6845,34 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "last_draw_slot",
+            "type": "u64"
+          },
+          {
+            "name": "min_unstake_slot",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreditPauseUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "config",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "paused",
+            "type": "bool"
           }
         ]
       }
@@ -6606,6 +7102,106 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "active_principal",
+            "type": "u64"
+          },
+          {
+            "name": "max_draw_amount",
+            "type": "u64"
+          },
+          {
+            "name": "max_utilization_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_draw_slot_gap",
+            "type": "u64"
+          },
+          {
+            "name": "pending_authority",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "authority_epoch",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LendingPoolAuthorityProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lending_pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "current_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_authority",
+            "type": {
+              "option": "pubkey"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "LendingPoolAuthorityRotated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lending_pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "old_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "new_authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority_epoch",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LendingPoolGuardsUpdated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lending_pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "max_draw_amount",
+            "type": "u64"
+          },
+          {
+            "name": "max_utilization_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_draw_slot_gap",
+            "type": "u64"
           }
         ]
       }

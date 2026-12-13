@@ -12,6 +12,8 @@ pub fn init_credit_config_handler(ctx: Context<InitCreditConfig>) -> Result<()> 
         ltv_bps: 0,
         paused: false,
         bump: ctx.bumps.credit_config,
+        pending_authority: None,
+        authority_epoch: 0,
     });
     Ok(())
 }
