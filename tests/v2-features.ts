@@ -403,6 +403,7 @@ describe("relicpay v2 features", () => {
 
   it("makes installment 2 due one interval after the upfront payment", async () => {
     const interval = 8;
+    const commitment = "confirmed";
     const { agreement, escrow } = await createAgreement(
       "v2-due-one-interval",
       new BN(90_000_000),
@@ -413,9 +414,9 @@ describe("relicpay v2 features", () => {
 
     await rejects(() => payInstallment(agreement, escrow), /PaymentNotDue/);
 
-    // Wait on the validator's clock, not the wall clock, until one interval has passed.
+    // Wait for the clock at the same commitment that preflight will use.
     for (let i = 0; i < 60; i++) {
-      const t = await provider.connection.getBlockTime(await provider.connection.getSlot());
+      const t = await provider.connection.getBlockTime(await provider.connection.getSlot(commitment));
       if (t !== null && t >= start + interval) break;
       await new Promise((r) => setTimeout(r, 500));
     }
@@ -429,10 +430,11 @@ describe("relicpay v2 features", () => {
         tokenProgram: TOKEN_PROGRAM_ID,
       })
       .signers([buyer])
-      .rpc({ commitment: "confirmed" });
+      // Anchor uses preflightCommitment for the blockhash lookup as well.
+      .rpc({ commitment, preflightCommitment: commitment });
 
     const tx = await provider.connection.getTransaction(sig, {
-      commitment: "confirmed",
+      commitment,
       maxSupportedTransactionVersion: 0,
     });
     assert.isBelow(tx!.blockTime!, start + 2 * interval, "paid before a second interval elapsed");

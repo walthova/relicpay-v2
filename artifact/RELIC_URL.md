@@ -29,5 +29,8 @@ above, so the link Walter shares never changes.
 4. Commit `artifact/relic-status.json` and `artifact/relic-status.html`
    along with your normal run output.
 
+CI checks the Anchor and Cargo passing totals against the JSON and verifies
+the HTML shows the same counts. Update both files when a test count changes.
+
 If nothing you verified this run actually changed a field, skip steps 2-4 —
 don't republish an identical page just to have done something.
