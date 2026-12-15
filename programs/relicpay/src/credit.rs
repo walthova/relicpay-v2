@@ -187,11 +187,33 @@ pub fn validate_authority_proposal(
     Ok(())
 }
 
+pub fn check_unpause_authority(signer: Pubkey, authority: Pubkey, paused: bool) -> Result<()> {
+    require!(
+        paused || signer == authority,
+        RelicPayError::GuardianCannotUnpause
+    );
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const USDC: u64 = 1_000_000;
+
+    #[test]
+    fn guardian_can_only_pause_and_authority_can_do_both() {
+        let authority = Pubkey::new_unique();
+        let guardian = Pubkey::new_unique();
+        for paused in [false, true] {
+            assert!(check_unpause_authority(authority, authority, paused).is_ok());
+        }
+        assert!(check_unpause_authority(guardian, authority, true).is_ok());
+        assert_eq!(
+            check_unpause_authority(guardian, authority, false).unwrap_err(),
+            error!(RelicPayError::GuardianCannotUnpause)
+        );
+    }
 
     #[test]
     fn credit_limit_exact_80_percent_boundary() {

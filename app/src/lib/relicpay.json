@@ -54,6 +54,52 @@
       "args": []
     },
     {
+      "name": "accept_credit_guardian",
+      "discriminator": [
+        55,
+        111,
+        184,
+        32,
+        105,
+        23,
+        158,
+        120
+      ],
+      "accounts": [
+        {
+          "name": "credit_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "new_guardian",
+          "signer": true
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "accept_lending_pool_authority",
       "discriminator": [
         107,
@@ -3771,6 +3817,62 @@
       ]
     },
     {
+      "name": "propose_credit_guardian",
+      "discriminator": [
+        247,
+        78,
+        55,
+        54,
+        33,
+        70,
+        175,
+        137
+      ],
+      "accounts": [
+        {
+          "name": "credit_config",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "credit_config"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "new_guardian",
+          "type": {
+            "option": "pubkey"
+          }
+        }
+      ]
+    },
+    {
       "name": "propose_lending_pool_authority",
       "discriminator": [
         89,
@@ -5672,6 +5774,32 @@
       ]
     },
     {
+      "name": "CreditGuardianProposed",
+      "discriminator": [
+        144,
+        55,
+        154,
+        240,
+        213,
+        93,
+        66,
+        33
+      ]
+    },
+    {
+      "name": "CreditGuardianRotated",
+      "discriminator": [
+        9,
+        229,
+        155,
+        67,
+        140,
+        198,
+        42,
+        35
+      ]
+    },
+    {
       "name": "CreditPauseUpdated",
       "discriminator": [
         125,
@@ -6192,6 +6320,16 @@
       "code": 6051,
       "name": "InvalidAuthorityRotation",
       "msg": "Proposed authority cannot be the current authority or default address"
+    },
+    {
+      "code": 6052,
+      "name": "GuardianCannotUnpause",
+      "msg": "The credit guardian can pause but cannot unpause credit draws"
+    },
+    {
+      "code": 6053,
+      "name": "InvalidGuardianRotation",
+      "msg": "Proposed guardian cannot be the current guardian or default address"
     }
   ],
   "types": [
@@ -6721,6 +6859,20 @@
           {
             "name": "authority_epoch",
             "type": "u64"
+          },
+          {
+            "name": "guardian",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_guardian",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "guardian_epoch",
+            "type": "u64"
           }
         ]
       }
@@ -6810,6 +6962,52 @@
       }
     },
     {
+      "name": "CreditGuardianProposed",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "config",
+            "type": "pubkey"
+          },
+          {
+            "name": "current_guardian",
+            "type": "pubkey"
+          },
+          {
+            "name": "pending_guardian",
+            "type": {
+              "option": "pubkey"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "CreditGuardianRotated",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "config",
+            "type": "pubkey"
+          },
+          {
+            "name": "old_guardian",
+            "type": "pubkey"
+          },
+          {
+            "name": "new_guardian",
+            "type": "pubkey"
+          },
+          {
+            "name": "guardian_epoch",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "CreditLine",
       "type": {
         "kind": "struct",
@@ -6868,6 +7066,9 @@
           },
           {
             "name": "authority",
+            "docs": [
+              "Signing authority or guardian."
+            ],
             "type": "pubkey"
           },
           {

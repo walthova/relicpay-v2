@@ -21,9 +21,6 @@ pub fn settle_handler(ctx: Context<SettleCreditDefault>) -> Result<()> {
         .checked_sub(draw.amount_repaid)
         .ok_or(RelicPayError::MathOverflow)?;
     let recovered = remaining.min(user_stake.staked_amount);
-    let shortfall = remaining
-        .checked_sub(recovered)
-        .ok_or(RelicPayError::MathOverflow)?;
 
     if recovered > 0 {
         let now = Clock::get()?.unix_timestamp;
@@ -73,6 +70,15 @@ pub fn settle_handler(ctx: Context<SettleCreditDefault>) -> Result<()> {
         .checked_sub(recovered)
         .ok_or(RelicPayError::MathOverflow)?;
     line.frozen = line.seizure_pending > 0;
+    record_default(lending_pool, remaining, recovered)?;
+    draw.state = CreditDrawState::Defaulted;
+    Ok(())
+}
+
+fn record_default(lending_pool: &mut LendingPool, remaining: u64, recovered: u64) -> Result<()> {
+    let shortfall = remaining
+        .checked_sub(recovered)
+        .ok_or(RelicPayError::MathOverflow)?;
     lending_pool.total_liquidity = lending_pool
         .total_liquidity
         .checked_add(recovered)
@@ -85,7 +91,6 @@ pub fn settle_handler(ctx: Context<SettleCreditDefault>) -> Result<()> {
         .bad_debt
         .checked_add(shortfall)
         .ok_or(RelicPayError::MathOverflow)?;
-    draw.state = CreditDrawState::Defaulted;
     Ok(())
 }
 
@@ -136,4 +141,47 @@ pub struct SettleCreditDefault<'info> {
     )]
     pub lending_vault: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn settlement_conserves_principal_with_full_partial_or_zero_recovery() {
+        let funded = 1_000;
+        let remaining = 100;
+        for recovered in [0, 60, remaining] {
+            let mut pool = LendingPool {
+                authority: Pubkey::default(),
+                usdc_mint: Pubkey::default(),
+                total_liquidity: 875,
+                total_lent: 150,
+                total_repaid: 25,
+                bad_debt: 0,
+                bump: 0,
+                active_principal: 125,
+                max_draw_amount: 0,
+                max_utilization_bps: 0,
+                min_draw_slot_gap: 0,
+                pending_authority: None,
+                authority_epoch: 0,
+            };
+            record_default(&mut pool, remaining, recovered).unwrap();
+            assert_eq!(pool.active_principal, 25);
+            assert_eq!(pool.bad_debt, remaining - recovered);
+            assert_eq!(
+                pool.total_liquidity + pool.total_lent,
+                funded + pool.total_repaid + recovered,
+            );
+            assert_eq!(
+                pool.total_lent,
+                pool.total_repaid + recovered + pool.active_principal + pool.bad_debt,
+            );
+            assert_eq!(
+                pool.total_liquidity + pool.active_principal + pool.bad_debt,
+                funded,
+            );
+        }
+    }
 }

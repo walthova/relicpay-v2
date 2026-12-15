@@ -92,6 +92,21 @@ pub struct CreditConfig {
     pub bump: u8,
     pub pending_authority: Option<Pubkey>,
     pub authority_epoch: u64,
+    pub guardian: Pubkey,
+    pub pending_guardian: Option<Pubkey>,
+    pub guardian_epoch: u64,
+}
+
+impl CreditConfig {
+    pub fn rotate_guardian(&mut self, guardian: Pubkey) -> Result<()> {
+        self.guardian_epoch = self
+            .guardian_epoch
+            .checked_add(1)
+            .ok_or(crate::errors::RelicPayError::MathOverflow)?;
+        self.guardian = guardian;
+        self.pending_guardian = None;
+        Ok(())
+    }
 }
 
 #[account]

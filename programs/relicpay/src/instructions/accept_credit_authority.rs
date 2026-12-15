@@ -2,7 +2,7 @@ use anchor_lang::prelude::*;
 
 use crate::constants::SEED_CREDIT_CONFIG;
 use crate::errors::RelicPayError;
-use crate::events::CreditAuthorityRotated;
+use crate::events::{CreditAuthorityRotated, CreditGuardianProposed, CreditGuardianRotated};
 use crate::state::CreditConfig;
 
 pub fn accept_credit_authority_handler(ctx: Context<AcceptCreditAuthority>) -> Result<()> {
@@ -15,6 +15,23 @@ pub fn accept_credit_authority_handler(ctx: Context<AcceptCreditAuthority>) -> R
         .authority_epoch
         .checked_add(1)
         .ok_or(RelicPayError::MathOverflow)?;
+
+    if config.pending_guardian.take().is_some() {
+        emit!(CreditGuardianProposed {
+            config: config.key(),
+            current_guardian: config.guardian,
+            pending_guardian: None,
+        });
+    }
+    if config.guardian == old_authority {
+        config.rotate_guardian(new_authority)?;
+        emit!(CreditGuardianRotated {
+            config: config.key(),
+            old_guardian: old_authority,
+            new_guardian: new_authority,
+            guardian_epoch: config.guardian_epoch,
+        });
+    }
 
     emit!(CreditAuthorityRotated {
         config: config.key(),

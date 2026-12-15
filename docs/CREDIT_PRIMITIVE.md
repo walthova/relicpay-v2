@@ -129,6 +129,7 @@ Staked collateral may later be put to work in DeFi by a yield agent that is in d
 1. **`CreditConfig`**
    - **Seeds:** `["credit_config"]` (separate singleton PDA avoids modifying existing `ProtocolConfig` deserialization on older accounts; upgrade-authority gated like `init_protocol_config`).
    - **Fields:** `authority: Pubkey`, `usdc_mint: Pubkey`, `ltv_bps: u16` (`<= 8_000`, defaults to `0` = disabled until governance enables), `paused: bool`, `bump: u8`, `pending_authority: Option<Pubkey>`, `authority_epoch: u64`.
+   - **Pause guardian fields:** `guardian: Pubkey` (initially the authority), `pending_guardian: Option<Pubkey>`, `guardian_epoch: u64`.
 2. **`CreditLine` (one per owner, created at first successful draw)**
    - **Seeds:** `["credit_line", owner.key().as_ref()]`.
    - **Fields:** `owner: Pubkey`, `outstanding_debt: u64`, `seizure_pending: u64`, `total_borrowed: u64`, `total_repaid: u64`, `draws_repaid: u32`, `frozen: bool`, `bump: u8`, `last_draw_slot: u64`, `min_unstake_slot: u64`.
@@ -146,9 +147,10 @@ Staked collateral may later be put to work in DeFi by a yield agent that is in d
 
 | Instruction | Signer(s) | Summary | Existing instructions touched |
 |---|---|---|---|
-| `init_credit_config` / `update_credit_config` / `set_credit_paused` | Upgrade authority (init) / governance authority (update, pause) | Creates `CreditConfig` with the existing stake pool's mint, sets `ltv_bps <= 8_000`, and toggles emergency pause (`set_credit_paused` changes only `paused` without altering LTV; repayments, closing draws, unstaking, and default settlement remain available while paused). | Initialize the stake pool first. |
+| `init_credit_config` / `update_credit_config` / `set_credit_paused` | Upgrade authority (init) / credit authority (update, pause or unpause) / guardian (pause only) | Creates `CreditConfig` with the existing stake pool's mint, sets `ltv_bps <= 8_000`, and toggles emergency pause (`set_credit_paused` changes only `paused` without altering LTV; repayments, closing draws, eligible unstaking, and default settlement remain available while paused). | Initialize the stake pool first. |
 | `init_lending_pool` / `fund_lending_pool` / `update_lending_pool_guards` *(Option A)* | Upgrade authority (init) / liquidity provider (fund) / pool authority (guards) | Creates `LendingPool` + `lending_vault`, deposits USDC liquidity, and configures `max_draw_amount`, `max_utilization_bps <= 10_000`, and `min_draw_slot_gap`. | None. |
-| `propose_credit_authority` / `accept_credit_authority` and `propose_lending_pool_authority` / `accept_lending_pool_authority` | Current authority (propose or cancel with `None`) / proposed authority (accept) | Two-step authority rotation that prevents lockouts on typoed addresses, immediately locks out the old key on acceptance, and increments `authority_epoch` to support key rotation and future post-quantum signing-key migration. | None. |
+| `propose_credit_authority` / `accept_credit_authority` and `propose_lending_pool_authority` / `accept_lending_pool_authority` | Current authority (propose or cancel with `None`) / proposed authority (accept) | Two-step signing-key rotation increments `authority_epoch` and removes the old key's authority on acceptance. A credit authority handover cancels any pending guardian proposal and moves the guardian role to the new authority if both roles shared the old key. A distinct guardian is unchanged. | None. |
+| `propose_credit_guardian` / `accept_credit_guardian` | Credit authority (propose or cancel with `None`) / proposed guardian (accept) | Two-step signing-key rotation emits proposal and rotation events, increments `guardian_epoch` on acceptance, and leaves `paused` unchanged. A distinct guardian cannot unpause, update credit config or lending-pool guards, or propose rotations. | None. |
 | `authorize_agent_credit` | Mandate owner | Signs for the current `expected_generation` and allows collateral-backed draws only for that instance. Revoking the mandate stops new draws; recreation advances the generation so old approvals are rejected. | No change to SPL delegate spending. |
 | `agent_draw_credit` | `agent` (+ `owner` if above `approval_threshold`) | Requires the mandate's credit grant. Runs all `AgentMandate` checks + `credit::check_draw` + `credit::check_draw_slot` + `credit::check_pool_guards` against `UserStake.staked_amount`, `CreditLine.outstanding_debt`, and `LendingPool` caps/utilization; updates `CreditLine` and creates `CreditDraw`; under Option A pays `merchant_usdc` up front from `lending_vault`. | Reuses shared limit-check helper factored from `agent_mandate.rs` without changing `agent_create_agreement`. |
 | `repay_credit_draw` | `owner` | Rejects same-slot repayment when `min_draw_slot_gap > 0`, calls `credit::apply_repayment(draw_remaining, payment)` on the draw's unpaid balance (`principal - amount_repaid`) to reject per-draw overpayment and detect draw completion, calls `credit::apply_repayment(credit_line.outstanding_debt, payment)` to update the line total, restores `total_liquidity` and reduces `active_principal`, transfers USDC from `owner_usdc` to `lending_vault` (Option A), and marks `CreditDraw` repaid when `draw_remaining` reaches `0`. | None. |
@@ -159,3 +161,30 @@ Staked collateral may later be put to work in DeFi by a yield agent that is in d
 Credit draws require the governance-configured mint to match the legacy stake pool's mint. Credit initialization does not change the legacy stake pool's first-caller initialization or migrate any accounts.
 
 `create_agent_mandate` now initializes or advances the rent-exempt `mandate_generation` PDA (`["mandate_generation", mandate]`). The counter stays after the mandate is closed. Anchor resolves it automatically; hand-built create instructions must append it. Mandates created before generations were tracked can still use escrow and can still be revoked or closed, but must be recreated before they can opt into credit.
+
+## 9. Lending-pool accounting invariants
+
+All amounts are in USDC base units. Let `F` be the cumulative amount of successful
+`fund_lending_pool` calls and `R` the cumulative collateral recovered by successful
+`settle_credit_default` calls. Neither is stored as a separate pool counter.
+
+```text
+total_liquidity + total_lent = F + total_repaid + R
+total_lent = total_repaid + R + active_principal + bad_debt
+total_liquidity + active_principal + bad_debt = F
+```
+
+Funding increases tracked liquidity. A draw moves principal from liquidity to active
+principal and increases cumulative `total_lent`. A repayment reverses that movement
+and increases cumulative `total_repaid`. Freezing changes the draw from `Active` to
+`DefaultPending` but leaves its unpaid principal active. Settlement removes the
+entire unpaid principal from `active_principal`: the recovered portion increases
+liquidity, and any shortfall increases `bad_debt`. Recovered collateral is transferred
+from the stake `pool_vault` into the **lending vault**, where it forms part of
+lendable liquidity; it does not count as `total_repaid`. Pause, unstake and closing
+terminal draws do not change the lending-pool counters.
+
+`active_principal` is the sum of `principal - amount_repaid` across all `Active`
+and `DefaultPending` draws, excluding `Repaid` and `Defaulted` draws. The actual
+`lending_vault.amount` must be at least `total_liquidity`: direct SPL token transfers
+can increase the vault balance without counting toward tracked funding or liquidity.
