@@ -114,4 +114,8 @@ pub enum RelicPayError {
     InvalidUtilizationCap,
     #[msg("Proposed authority cannot be the current authority or default address")]
     InvalidAuthorityRotation,
+    #[msg("The credit guardian can pause but cannot unpause credit draws")]
+    GuardianCannotUnpause,
+    #[msg("Proposed guardian cannot be the current guardian or default address")]
+    InvalidGuardianRotation,
 }

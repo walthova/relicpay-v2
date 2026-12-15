@@ -197,6 +197,7 @@ pub struct AgentPurchase {
 #[event]
 pub struct CreditPauseUpdated {
     pub config: Pubkey,
+    /// Signing authority or guardian.
     pub authority: Pubkey,
     pub paused: bool,
 }
@@ -223,6 +224,21 @@ pub struct CreditAuthorityRotated {
     pub old_authority: Pubkey,
     pub new_authority: Pubkey,
     pub authority_epoch: u64,
+}
+
+#[event]
+pub struct CreditGuardianProposed {
+    pub config: Pubkey,
+    pub current_guardian: Pubkey,
+    pub pending_guardian: Option<Pubkey>,
+}
+
+#[event]
+pub struct CreditGuardianRotated {
+    pub config: Pubkey,
+    pub old_guardian: Pubkey,
+    pub new_guardian: Pubkey,
+    pub guardian_epoch: u64,
 }
 
 #[event]

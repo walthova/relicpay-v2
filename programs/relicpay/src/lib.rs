@@ -385,6 +385,17 @@ pub mod relicpay {
         instructions::accept_credit_authority::accept_credit_authority_handler(ctx)
     }
 
+    pub fn propose_credit_guardian(
+        ctx: Context<ProposeCreditGuardian>,
+        new_guardian: Option<Pubkey>,
+    ) -> Result<()> {
+        instructions::propose_credit_guardian::propose_credit_guardian_handler(ctx, new_guardian)
+    }
+
+    pub fn accept_credit_guardian(ctx: Context<AcceptCreditGuardian>) -> Result<()> {
+        instructions::accept_credit_guardian::accept_credit_guardian_handler(ctx)
+    }
+
     pub fn propose_lending_pool_authority(
         ctx: Context<ProposeLendingPoolAuthority>,
         new_authority: Option<Pubkey>,

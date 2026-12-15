@@ -1,5 +1,5 @@
 import * as anchor from "@coral-xyz/anchor";
-import { getAccount, createAccount, createMint, mintTo } from "@solana/spl-token";
+import { getAccount, createAccount, createMint, mintTo, transfer } from "@solana/spl-token";
 import { assert } from "chai";
 import { rejects } from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -609,5 +609,140 @@ describe("agent credit: upfront lending pool", () => {
       assert.equal(settled.outstandingDebt.toString(), "0");
       await draw("unfrozen", usdc(1));
     });
+  });
+
+  describe("lending-pool accounting invariants", () => {
+    const seeds = [0x6a09e667, 0xbb67ae85, 0x3c6ef372];
+    if (process.env.RELICPAY_FUZZ_SEED !== undefined) {
+      let seed = Number(process.env.RELICPAY_FUZZ_SEED);
+      if (!Number.isInteger(seed) || seed < 1 || seed > 0xffffffff) {
+        throw new Error("RELICPAY_FUZZ_SEED must be a nonzero uint32");
+      }
+      while (seeds.includes(seed)) seed = seed === 0xffffffff ? 1 : seed + 1;
+      seeds.push(seed);
+    }
+
+    beforeEach(async () => {
+      await startFixtures();
+      await initConfig(payer);
+      await initPool(usdcMint, payer);
+      await configure(8000);
+      await prepareBorrower();
+    });
+    afterEach(stopFixtures);
+
+    for (const seed of seeds) {
+      it(`conserves principal after every mixed operation (seed ${seed})`, async () => {
+        let state = seed;
+        const random = (min: number, max: number) => {
+          state ^= state << 13;
+          state ^= state >>> 17;
+          state ^= state << 5;
+          return min + (state >>> 0) % (max - min + 1);
+        };
+        const units = (n: anchor.BN) => BigInt(n.toString());
+        const products: string[] = [];
+        const sequence: string[] = [];
+        let funded = 0n;
+        let recovered = 0n;
+        let donated = 0n;
+
+        async function check() {
+          const [account, vault, draws] = await Promise.all([
+            fetchPool(),
+            balance(lendingVault),
+            Promise.all(products.map(fetchDraw)),
+          ]);
+          const liquidity = units(account.totalLiquidity);
+          const active = units(account.activePrincipal);
+          const lent = units(account.totalLent);
+          const repaid = units(account.totalRepaid);
+          const badDebt = units(account.badDebt);
+          const unpaid = draws.reduce((sum, entry) =>
+            entry.state.active || entry.state.defaultPending
+              ? sum + units(entry.principal) - units(entry.amountRepaid)
+              : sum, 0n);
+          assert.equal(liquidity + lent, funded + repaid + recovered, "tracked liquidity");
+          assert.equal(lent, repaid + recovered + active + badDebt, "principal disposition");
+          assert.equal(liquidity + active + badDebt, funded, "conservation");
+          assert.equal(active, unpaid, "unpaid Active or DefaultPending draw principal");
+          assert.isTrue(vault >= liquidity, "vault covers tracked liquidity");
+          assert.equal(vault - liquidity, donated, "direct transfers remain untracked");
+        }
+
+        type Step = [string, () => Promise<unknown>];
+        const run = async ([label, action]: Step) => {
+          sequence.push(label);
+          try {
+            await action();
+            await check();
+          } catch (cause) {
+            throw new Error(`seed ${seed}: ${sequence.join(" -> ")}`, { cause });
+          }
+        };
+        const interleave = async (...groups: Step[][]) => {
+          while (groups.length > 0) {
+            const index = random(0, groups.length - 1);
+            const group = groups[index];
+            await run(group.shift()!);
+            if (!group.length) groups.splice(index, 1);
+          }
+        };
+        const fundStep = (amount: anchor.BN): Step => [`fund ${amount}`, async () => {
+          await fund(amount);
+          funded += units(amount);
+        }];
+        const drawStep = (product: string, amount: anchor.BN): Step => [
+          `draw ${product} ${amount}`, async () => {
+            await draw(product, amount);
+            products.push(product);
+          },
+        ];
+        const pauseStep = (paused: boolean): Step => [
+          paused ? "pause" : "unpause", () => local.program.methods.setCreditPaused(paused)
+            .accounts({ creditConfig, authority: payer.publicKey }).rpc(),
+        ];
+
+        await check();
+        await run(fundStep(usdc(random(300, 600))));
+        const late = usdc(random(40, 100));
+        const current = usdc(random(30, 100));
+        const partial = usdc(random(1, 15));
+        const donation = units(usdc(random(1, 10)));
+        const withdrawal = usdc(random(5, 40));
+        await interleave(
+          [drawStep("late", late), [`partially repay late ${partial}`, () => repay("late", partial)]],
+          [drawStep("current", current)],
+          [[`unstake ${withdrawal}`, () => unstake(withdrawal)]],
+          [[`donate ${donation}`, async () => {
+            await transfer(local.connection, payer, providerUsdc, lendingVault, payer, donation);
+            donated += donation;
+          }]],
+        );
+        await run(["age draws past first installment grace", () => ageDraws(products)]);
+        await interleave(
+          [
+            ["freeze late", () => freeze("late")],
+            ["reject unstake while frozen", () => expectError(() => unstake(usdc(1)), "CreditLineFrozen")],
+            ["settle late", async () => {
+              const stake = async () => units(
+                (await local.program.account.userStake.fetch(borrower.userStake) as any).stakedAmount,
+              );
+              const before = await stake();
+              const vaultBefore = await balance(lendingVault);
+              await settle("late");
+              const seized = before - await stake();
+              assert.equal(seized, units(late) - units(partial), "unpaid principal seized");
+              assert.equal(await balance(lendingVault) - vaultBefore, seized, "collateral enters lending vault");
+              recovered += seized;
+            }],
+            [`unstake ${withdrawal} after settlement`, () => unstake(withdrawal)],
+          ],
+          [[`repay current ${current}`, () => repay("current", current)]],
+          [pauseStep(true), pauseStep(false)],
+          [fundStep(usdc(random(5, 100)))],
+        );
+      });
+    }
   });
 });

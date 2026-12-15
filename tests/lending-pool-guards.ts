@@ -576,6 +576,74 @@ describe("lending-pool security guards and authority rotation", () => {
     }
   });
 
+  it("restricts the pause guardian and preserves pause state across guardian rotation", async () => {
+    const guardian = Keypair.generate();
+    const successor = Keypair.generate();
+    const pauseAs = (signer: Keypair, paused: boolean) =>
+      local.program.methods.setCreditPaused(paused)
+        .accounts({ creditConfig, authority: signer.publicKey })
+        .signers(signer === payer ? [] : [signer]).rpc();
+    const proposeAs = (signer: Keypair, candidate: PublicKey | null) =>
+      local.program.methods.proposeCreditGuardian(candidate)
+        .accounts({ creditConfig, authority: signer.publicKey })
+        .signers(signer === payer ? [] : [signer]).rpc();
+    const acceptAs = (signer: Keypair) =>
+      local.program.methods.acceptCreditGuardian()
+        .accounts({ creditConfig, newGuardian: signer.publicKey })
+        .signers(signer === payer ? [] : [signer]).rpc();
+
+    const initial = await fetchConfig();
+    assert.equal(initial.guardian.toBase58(), payer.publicKey.toBase58());
+    assert.isNull(initial.pendingGuardian);
+    assert.equal(initial.guardianEpoch.toString(), "0");
+    assert.isFalse(initial.paused);
+    await expectError(() => proposeAs(payer, PublicKey.default), "InvalidGuardianRotation");
+    await expectError(() => proposeAs(payer, payer.publicKey), "InvalidGuardianRotation");
+    await proposeAs(payer, guardian.publicKey);
+    assert.equal((await fetchConfig()).pendingGuardian.toBase58(), guardian.publicKey.toBase58());
+    await expectError(() => pauseAs(guardian, true), "Unauthorized");
+    await expectError(() => acceptAs(successor), "Unauthorized");
+    await proposeAs(payer, null);
+    await expectError(() => acceptAs(guardian), "Unauthorized");
+    await proposeAs(payer, guardian.publicKey);
+    await acceptAs(guardian);
+    assert.isFalse((await fetchConfig()).paused);
+
+    await pauseAs(guardian, true);
+    assert.isTrue((await fetchConfig()).paused);
+    await expectError(() => pauseAs(guardian, false), "GuardianCannotUnpause");
+    await expectError(() => proposeAs(guardian, successor.publicKey), "Unauthorized");
+    await expectError(
+      () => local.program.methods.updateCreditConfig(0, false)
+        .accounts({ creditConfig, authority: guardian.publicKey }).signers([guardian]).rpc(),
+      "ConstraintHasOne",
+    );
+    await expectError(
+      () => local.program.methods.updateLendingPoolGuards(usdc(1), 1, new anchor.BN(1))
+        .accounts({ lendingPool, authority: guardian.publicKey }).signers([guardian]).rpc(),
+      "Unauthorized",
+    );
+
+    await proposeAs(payer, successor.publicKey);
+    assert.isTrue((await fetchConfig()).paused);
+    await acceptAs(successor);
+    const rotated = await fetchConfig();
+    assert.isTrue(rotated.paused);
+    assert.equal(rotated.guardian.toBase58(), successor.publicKey.toBase58());
+    assert.equal(rotated.guardianEpoch.toString(), "2");
+    assert.equal(rotated.ltvBps, initial.ltvBps);
+    assert.isNull(rotated.pendingGuardian);
+    await expectError(() => pauseAs(guardian, true), "Unauthorized");
+    await expectError(() => pauseAs(successor, false), "GuardianCannotUnpause");
+    await pauseAs(payer, false);
+    await pauseAs(successor, true);
+    assert.isTrue((await fetchConfig()).paused);
+
+    await pauseAs(payer, false);
+    await proposeAs(payer, payer.publicKey);
+    await acceptAs(payer);
+  });
+
   it("rotates CreditConfig authority via two-step propose and accept and locks out the old key", async () => {
     const nextAuthority = Keypair.generate();
     const pqSuccessor = Keypair.generate();
@@ -675,7 +743,7 @@ describe("lending-pool security guards and authority rotation", () => {
       "Unauthorized",
     );
 
-    // New authority can operate and rotate again cleanly (e.g. future post-quantum migration).
+    // The new authority can operate and repeat signing-key rotation.
     await local.program.methods
       .setCreditPaused(true)
       .accounts({ creditConfig, authority: nextAuthority.publicKey })
