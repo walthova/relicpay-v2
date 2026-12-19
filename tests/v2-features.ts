@@ -2301,8 +2301,10 @@ describe("relicpay v2 features", () => {
           "--ledger", join(root, "ledger"), "--account-dir", fixtureDir,
           "--rpc-port", "27999", "--faucet-port", "27901", "--gossip-port", "27902",
           "--dynamic-port-range", "28100-28150", "--mint", buyer.publicKey.toBase58(),
-          "--bpf-program", program.programId.toBase58(), resolve(__dirname, "../target/deploy/relicpay.so"),
-          "--bpf-program", mockKamino.programId.toBase58(), resolve(__dirname, "../target/deploy/mock_kamino_lend.so"),
+          "--upgradeable-program", program.programId.toBase58(),
+          resolve(__dirname, "../target/deploy/relicpay.so"), buyer.publicKey.toBase58(),
+          "--upgradeable-program", mockKamino.programId.toBase58(),
+          resolve(__dirname, "../target/deploy/mock_kamino_lend.so"), buyer.publicKey.toBase58(),
           "--quiet",
         ], { stdio: ["ignore", "pipe", "pipe"] });
         let diagnostics = "";
@@ -2312,7 +2314,10 @@ describe("relicpay v2 features", () => {
         validator.on("error", error => { diagnostics += error.message; });
         closed = new Promise<void>(done => validator.once("close", () => done()));
         const readyBy = Date.now() + 20_000;
-        while (!(await connection.getAccountInfo(plain.agreement).catch(() => null))) {
+        while (true) {
+          const loaded = await connection.getMultipleAccountsInfo([plain.agreement, program.programId, mockKamino.programId])
+            .catch(() => null);
+          if (loaded?.[0] && loaded[1]?.executable && loaded[2]?.executable && await connection.getSlot() > 1) break;
           if (validator.exitCode !== null || Date.now() > readyBy) {
             throw new Error(`Default TVL validator did not start: ${diagnostics}`);
           }
