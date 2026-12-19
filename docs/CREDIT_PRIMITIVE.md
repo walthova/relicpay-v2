@@ -94,12 +94,12 @@ Combined, whenever a position is covered (`credit_limit(collateral, ltv_bps) >= 
 
 ### When collateral is deployed to Kamino and cannot be withdrawn in one transaction
 
-On `main` today, `StakePool` holds raw USDC in `pool_vault` and has no Kamino CPI yet. Once a future stake-pool Kamino adapter deploys idle collateral to Kamino, a reserve pause, 100% utilization, or oracle staleness can prevent redeeming kTokens in the same transaction, and per `docs/design/KAMINO_CPI_INTEGRATION.md`, a failed CPI aborts the entire Solana transaction.
+`StakePool` normally holds raw USDC in `pool_vault`. The [localnet collateral strategy](design/COLLATERAL_DEPLOYMENT.md) can move some of that USDC into a mock reserve while preserving a global liquidity floor. A future real reserve can still fail to redeem on demand; a failed CPI aborts the entire Solana transaction.
 
 To prevent defaulted owners from escaping seizure when Kamino cannot redeem atomically, default must use a **two-phase settlement**:
 
 1. **Phase 1: Freeze (always succeeds without Kamino CPI):** Verify grace-period expiry on the delinquent `CreditDraw`, mark that draw `DefaultPending`, add only that draw's unpaid balance (`draw_remaining = principal - amount_repaid`) to `seizure_pending` on the owner's `CreditLine` (so other draws in good standing are not prematurely seized or double-counted), and set `CreditLine.frozen = true` to block all new draws and unstakes for that owner immediately.
-2. **Phase 2: Seize (permissionless crank):** Transfer the draw's unpaid balance from the raw stake vault to the lending vault, capped at the owner's staked principal. Recovery reduces `UserStake.staked_amount`, `StakePool.total_staked`, `seizure_pending`, and `outstanding_debt`; the draw becomes `Defaulted` and cannot settle again. The line unfreezes after all pending balances are recovered. An unrecovered shortfall is recorded once as pool bad debt and leaves the line frozen; the raw-USDC model has no expected shortfall and there is no shortfall resolution instruction. A future Kamino adapter would have to redeem funds before this transfer.
+2. **Phase 2: Seize (permissionless crank):** Transfer the draw's unpaid balance from the raw stake vault to the lending vault, capped at the owner's staked principal. Recovery reduces `UserStake.staked_amount`, `StakePool.total_staked`, `seizure_pending`, and `outstanding_debt`; the draw becomes `Defaulted` and cannot settle again. The line unfreezes after all pending balances are recovered. A shortfall in the borrower's recorded stake is recorded once as pool bad debt and leaves the line frozen. Insufficient vault liquidity for the calculated seizure instead fails atomically; recall collateral or restore liquidity before retrying.
 
 ---
 

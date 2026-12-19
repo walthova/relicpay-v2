@@ -10,7 +10,8 @@ use crate::credit::max_unstake;
 use crate::errors::RelicPayError;
 use crate::events::Unstaked;
 use crate::math::{calculate_yield, compute_tier, payable_yield};
-use crate::state::{CreditConfig, CreditLine, StakePool, UserStake};
+use crate::state::{CreditConfig, CreditLine, LendingPool, StakePool, UserStake};
+use crate::strategy::{check_liquidity, read_strategy};
 
 pub fn handler(ctx: Context<UnstakeUsdc>, amount: u64) -> Result<()> {
     let user_stake = &mut ctx.accounts.user_stake;
@@ -54,6 +55,28 @@ pub fn handler(ctx: Context<UnstakeUsdc>, amount: u64) -> Result<()> {
         }
     }
 
+    let liquid = ctx.accounts.pool_vault.amount;
+    let mut protected_principal = pool.total_staked;
+    if let Some(strategy) = read_strategy(&ctx.accounts.collateral_strategy)? {
+        if strategy.deployed_principal > 0 || strategy.unacknowledged_loss > 0 {
+            let data = ctx.accounts.lending_pool.try_borrow_data()?;
+            let lending_pool = LendingPool::try_deserialize(&mut &data[..])?;
+            check_liquidity(
+                liquid,
+                withdraw_principal,
+                lending_pool.active_principal,
+                strategy.min_liquid_buffer,
+            )?;
+            protected_principal = protected_principal.max(
+                lending_pool
+                    .active_principal
+                    .checked_add(strategy.min_liquid_buffer)
+                    .and_then(|floor| floor.checked_add(withdraw_principal))
+                    .ok_or(RelicPayError::MathOverflow)?,
+            );
+        }
+    }
+
     if staked_amount > 0 {
         let elapsed = clock
             .unix_timestamp
@@ -68,11 +91,7 @@ pub fn handler(ctx: Context<UnstakeUsdc>, amount: u64) -> Result<()> {
     }
 
     let (yield_paid, yield_deferred) = if withdraw_principal == staked_amount {
-        payable_yield(
-            user_stake.yield_accrued,
-            ctx.accounts.pool_vault.amount,
-            pool.total_staked,
-        )?
+        payable_yield(user_stake.yield_accrued, liquid, protected_principal)?
     } else {
         (0, user_stake.yield_accrued)
     };
@@ -81,6 +100,7 @@ pub fn handler(ctx: Context<UnstakeUsdc>, amount: u64) -> Result<()> {
         .checked_add(yield_paid)
         .ok_or(RelicPayError::MathOverflow)?;
     require!(total_out > 0, RelicPayError::NothingToWithdraw);
+    check_liquidity(liquid, total_out, 0, 0)?;
 
     let pool_seeds = &[SEED_STAKE_POOL, &[pool.bump]];
     let signer = &[&pool_seeds[..]];
@@ -152,4 +172,10 @@ pub struct UnstakeUsdc<'info> {
     /// CHECK: Canonical PDA, required only when the line has debt.
     #[account(seeds = [SEED_CREDIT_CONFIG], bump)]
     pub credit_config: UncheckedAccount<'info>,
+    /// CHECK: Canonical strategy PDA; its data is read only after initialization.
+    #[account(seeds = [SEED_COLLATERAL_STRATEGY], bump)]
+    pub collateral_strategy: UncheckedAccount<'info>,
+    /// CHECK: Canonical lending pool PDA; read when the initialized strategy has exposure.
+    #[account(seeds = [SEED_LENDING_POOL], bump)]
+    pub lending_pool: UncheckedAccount<'info>,
 }

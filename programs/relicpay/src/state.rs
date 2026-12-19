@@ -2,6 +2,23 @@ use anchor_lang::prelude::*;
 
 use crate::constants::MAX_PRODUCT_ID_LEN;
 
+#[account]
+#[derive(InitSpace)]
+pub struct CollateralStrategy {
+    pub authority: Pubkey,
+    pub allocator: Pubkey,
+    pub approved_reserve: Pubkey,
+    pub deployed_principal: u64,
+    pub max_deployed_bps: u16,
+    pub min_liquid_buffer: u64,
+    pub unacknowledged_loss: u64,
+    pub realized_rewards: u64,
+    pub deploy_paused: bool,
+    pub bump: u8,
+    pub pending_allocator: Option<Pubkey>,
+    pub allocator_epoch: u64,
+}
+
 /// Lifecycle of a BNPL agreement.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Eq)]
 pub enum AgreementState {

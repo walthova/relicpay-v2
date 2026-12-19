@@ -18,3 +18,4 @@ only on localnet and is unaudited.
   `CreditConfig`. Plan for fresh accounts, not an in-place migration.
 - [ ] **SBPFv3 build:** Any devnet build must target SBPFv3 (SIMD-0500 is active
   on devnet).
+- [ ] Collateral deployment stays disabled (no CollateralStrategy initialized) on devnet until reviewed.

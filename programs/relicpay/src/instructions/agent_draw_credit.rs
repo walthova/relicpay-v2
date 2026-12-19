@@ -12,6 +12,7 @@ use crate::state::{
     AgentMandate, CreditConfig, CreditDraw, CreditDrawState, CreditLine, LendingPool, StakePool,
     UserStake,
 };
+use crate::strategy::{check_liquidity, read_strategy};
 
 pub fn handler(
     ctx: Context<AgentDrawCredit>,
@@ -28,6 +29,24 @@ pub fn handler(
     let slot = clock.slot;
 
     require!(!config.paused, RelicPayError::CreditPaused);
+    let active_after = pool
+        .active_principal
+        .checked_add(principal)
+        .ok_or(RelicPayError::MathOverflow)?;
+    if let Some(strategy) = read_strategy(&ctx.accounts.collateral_strategy)? {
+        require!(
+            strategy.unacknowledged_loss == 0,
+            RelicPayError::UnacknowledgedStrategyLoss
+        );
+        if strategy.deployed_principal > 0 {
+            check_liquidity(
+                ctx.accounts.pool_vault.amount,
+                0,
+                active_after,
+                strategy.min_liquid_buffer,
+            )?;
+        }
+    }
     require!(!line.frozen, RelicPayError::CreditLineFrozen);
     check_draw_slot(slot, line.last_draw_slot, pool.min_draw_slot_gap)?;
     require!(
@@ -73,10 +92,7 @@ pub fn handler(
         .total_lent
         .checked_add(principal)
         .ok_or(RelicPayError::MathOverflow)?;
-    pool.active_principal = pool
-        .active_principal
-        .checked_add(principal)
-        .ok_or(RelicPayError::MathOverflow)?;
+    pool.active_principal = active_after;
     line.owner = ctx.accounts.owner.key();
     line.bump = ctx.bumps.credit_line;
     line.last_draw_slot = slot;
@@ -190,4 +206,14 @@ pub struct AgentDrawCredit<'info> {
     pub merchant_usdc: Box<Account<'info, TokenAccount>>,
     pub token_program: Program<'info, Token>,
     pub system_program: Program<'info, System>,
+    /// CHECK: Canonical strategy PDA; its data is read only after initialization.
+    #[account(seeds = [SEED_COLLATERAL_STRATEGY], bump)]
+    pub collateral_strategy: UncheckedAccount<'info>,
+    #[account(
+        seeds = [SEED_POOL_VAULT, stake_pool.key().as_ref()],
+        bump,
+        token::mint = stake_pool.usdc_mint,
+        token::authority = stake_pool
+    )]
+    pub pool_vault: Box<Account<'info, TokenAccount>>,
 }
