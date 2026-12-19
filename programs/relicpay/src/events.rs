@@ -192,6 +192,28 @@ pub struct AgentPurchase {
     pub period_spent: u64,
 }
 
+// Lending-pool liquidity providers
+
+#[event]
+pub struct LendingPoolFunded {
+    pub lending_pool: Pubkey,
+    pub lender: Pubkey,
+    pub amount: u64,
+    pub shares_minted: u64,
+    pub total_shares: u64,
+    pub total_liquidity: u64,
+}
+
+#[event]
+pub struct LendingPoolWithdrawn {
+    pub lending_pool: Pubkey,
+    pub lender: Pubkey,
+    pub amount: u64,
+    pub shares_burned: u64,
+    pub total_shares: u64,
+    pub total_liquidity: u64,
+}
+
 // Lending-pool security guards and authority rotation
 
 #[event]
