@@ -38,6 +38,10 @@ pub fn withdraw_lending_pool_handler(ctx: Context<WithdrawLendingPool>, amount: 
         .checked_add(amount)
         .ok_or(RelicPayError::MathOverflow)?;
 
+    if position.shares == 0 {
+        position.close(ctx.accounts.lender.to_account_info())?;
+    }
+
     token::transfer(
         CpiContext::new_with_signer(
             ctx.accounts.token_program.to_account_info(),

@@ -640,6 +640,15 @@ describe("agent credit: upfront lending pool", () => {
     after(stopFixtures);
 
     it("tracks lender shares across deposits, illiquid credit, repayment, withdrawal, and restart", async () => {
+      const assertClosedPosition = async (address: PublicKey) => {
+        const closed = await local.connection.getAccountInfo(address);
+        if (closed !== null) {
+          assert.equal(closed.lamports, 0, "position rent is recovered");
+          assert.equal(closed.data.length, 0, "position data is cleared");
+          assert.isTrue(closed.owner.equals(SystemProgram.programId), "position owner is reset");
+        }
+      };
+
       await fund(usdc(500));
       const payerPositionAddress = lenderPosition(payer.publicKey);
       let position: any = await local.program.account.lenderPosition.fetch(payerPositionAddress);
@@ -692,8 +701,7 @@ describe("agent credit: upfront lending pool", () => {
       await expectError(() => withdraw(usdc(201)), "InsufficientLenderShares");
 
       await withdraw(usdc(200));
-      position = await local.program.account.lenderPosition.fetch(payerPositionAddress);
-      assert.equal(position.shares.toString(), "0");
+      await assertClosedPosition(payerPositionAddress);
       poolAccount = await fetchPool();
       assert.equal(poolAccount.totalShares.toString(), "250000000");
       assert.equal(poolAccount.totalLiquidity.toString(), "250000000");
@@ -702,6 +710,7 @@ describe("agent credit: upfront lending pool", () => {
       const secondBefore = await balance(secondUsdc);
       await withdrawAs(secondLender, secondUsdc, usdc(250));
       assert.equal(await balance(secondUsdc), secondBefore + 250_000_000n);
+      await assertClosedPosition(lenderPosition(secondLender.publicKey));
       poolAccount = await fetchPool();
       assert.equal(poolAccount.totalShares.toString(), "0");
       assert.equal(poolAccount.totalLiquidity.toString(), "0");
