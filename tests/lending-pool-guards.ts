@@ -383,7 +383,7 @@ describe("lending-pool security guards and authority rotation", () => {
   });
 
   async function waitForSlot(targetSlot: number) {
-    while ((await local.connection.getSlot("processed")) < targetSlot) {
+    while ((await local.connection.getSlot(local.provider.opts.preflightCommitment)) < targetSlot) {
       await delay(150);
     }
   }
