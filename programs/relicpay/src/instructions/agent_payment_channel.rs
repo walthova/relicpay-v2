@@ -8,11 +8,22 @@ use anchor_spl::{
     token::{self, Mint, Token, TokenAccount, Transfer},
 };
 
-use super::{agent_mandate::record_purchase, protocol_config::check_not_paused};
+use super::{
+    agent_mandate::record_purchase,
+    protocol_config::{apply_tvl_decrease, apply_tvl_increase, check_not_paused},
+};
 use crate::{constants::*, errors::RelicPayError, state::AgentMandate};
 
 const CHANNEL_PROGRAM: Pubkey = pubkey!("CHNLxYvVA28MJP9PrFuDXccuoGXAx7jBacfLEkahyGsX");
 const GRACE_SECONDS: u32 = 60;
+const SEED_CHANNEL_TVL: &[u8] = b"channel_tvl";
+
+#[account]
+#[derive(InitSpace)]
+pub struct AgentChannelTvl {
+    pub deposited: u64,
+    pub rent_payer: Pubkey,
+}
 
 fn channel_cpi<'info>(
     program: AccountInfo<'info>,
@@ -92,6 +103,9 @@ pub fn open(ctx: Context<OpenAgentChannel>, amount: u64, salt: u64, open_slot: u
         a.owner.is_signer,
         Clock::get()?.unix_timestamp,
     )?;
+    apply_tvl_increase(&a.protocol_config, ctx.program_id, amount)?;
+    a.channel_tvl.deposited = amount;
+    a.channel_tvl.rent_payer = a.agent.key();
     fund(
         &a.mandate,
         a.owner_usdc.to_account_info(),
@@ -168,6 +182,8 @@ pub fn top_up(ctx: Context<TopUpAgentChannel>, amount: u64) -> Result<()> {
             || a.owner.is_signer,
         RelicPayError::OwnerApprovalRequired
     );
+    apply_tvl_increase(&a.protocol_config, ctx.program_id, amount)?;
+    a.channel_tvl.deposited = ceiling;
     fund(
         &a.mandate,
         a.owner_usdc.to_account_info(),
@@ -193,6 +209,27 @@ pub fn top_up(ctx: Context<TopUpAgentChannel>, amount: u64) -> Result<()> {
         ],
         true,
     )
+}
+
+fn channel_has_distributed(channel: &AccountInfo) -> Result<bool> {
+    if channel.owner == &System::id() && channel.data_is_empty() {
+        // The receipt exists only after upstream open; only upstream can close that PDA.
+        return Ok(true);
+    }
+    if channel.owner != &CHANNEL_PROGRAM {
+        return Ok(false);
+    }
+    let data = channel.try_borrow_data()?;
+    Ok(data.len() == 256 && data[..2] == [1, 1] && data[3] == 3)
+}
+
+pub fn release_tvl(ctx: Context<ReleaseAgentChannelTvl>) -> Result<()> {
+    let a = ctx.accounts;
+    require!(
+        channel_has_distributed(&a.channel)?,
+        RelicPayError::PaymentChannelNotDistributed
+    );
+    apply_tvl_decrease(&a.protocol_config, ctx.program_id, a.channel_tvl.deposited)
 }
 
 pub fn request_close(ctx: Context<RequestAgentChannelClose>) -> Result<()> {
@@ -259,8 +296,10 @@ pub struct OpenAgentChannel<'info> {
     /// CHECK: Only the pinned executable channel program can be invoked.
     #[account(address = CHANNEL_PROGRAM, executable)]
     pub channel_program: UncheckedAccount<'info>,
-    /// CHECK: Seed-checked optional ProtocolConfig.
-    #[account(seeds = [SEED_PROTOCOL_CONFIG], bump)]
+    #[account(init, payer = agent, space = 8 + AgentChannelTvl::INIT_SPACE, seeds = [SEED_CHANNEL_TVL, channel.key().as_ref()], bump)]
+    pub channel_tvl: Box<Account<'info, AgentChannelTvl>>,
+    /// CHECK: Must be initialized so every funded channel amount is accounted for.
+    #[account(mut, seeds = [SEED_PROTOCOL_CONFIG], bump, owner = crate::ID)]
     pub protocol_config: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
     pub associated_token_program: Program<'info, AssociatedToken>,
@@ -291,10 +330,26 @@ pub struct TopUpAgentChannel<'info> {
     /// CHECK: Only the pinned executable channel program can be invoked.
     #[account(address = CHANNEL_PROGRAM, executable)]
     pub channel_program: UncheckedAccount<'info>,
-    /// CHECK: Seed-checked optional ProtocolConfig.
-    #[account(seeds = [SEED_PROTOCOL_CONFIG], bump)]
+    #[account(mut, seeds = [SEED_CHANNEL_TVL, channel.key().as_ref()], bump)]
+    pub channel_tvl: Account<'info, AgentChannelTvl>,
+    /// CHECK: Seed-checked initialized config; updated by the shared TVL helper.
+    #[account(mut, seeds = [SEED_PROTOCOL_CONFIG], bump, owner = crate::ID)]
     pub protocol_config: UncheckedAccount<'info>,
     pub token_program: Program<'info, Token>,
+}
+
+#[derive(Accounts)]
+pub struct ReleaseAgentChannelTvl<'info> {
+    /// CHECK: Bound to the RelicPay receipt; terminal status validated in the handler.
+    pub channel: UncheckedAccount<'info>,
+    #[account(mut, seeds = [SEED_CHANNEL_TVL, channel.key().as_ref()], bump, has_one = rent_payer, close = rent_payer)]
+    pub channel_tvl: Account<'info, AgentChannelTvl>,
+    /// CHECK: Receipt's recorded rent payer; receives only the receipt's lamports.
+    #[account(mut)]
+    pub rent_payer: UncheckedAccount<'info>,
+    /// CHECK: Seed-checked initialized config; updated by the shared TVL helper.
+    #[account(mut, seeds = [SEED_PROTOCOL_CONFIG], bump, owner = crate::ID)]
+    pub protocol_config: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -327,4 +382,31 @@ pub struct RecoverAgentChannelRefund<'info> {
     #[account(mut, associated_token::mint = mint, associated_token::authority = mandate)]
     pub mandate_usdc: Account<'info, TokenAccount>,
     pub token_program: Program<'info, Token>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn tvl_release_requires_a_distributed_or_deallocated_channel() {
+        let key = Pubkey::new_unique();
+        let is_terminal = |owner: &Pubkey, data: &mut [u8]| {
+            channel_has_distributed(&AccountInfo::new(
+                &key, false, false, &mut 0, data, owner, false, 0,
+            ))
+            .unwrap()
+        };
+        let mut data = [0; 256];
+        data[..2].copy_from_slice(&[1, 1]);
+        for status in [0, 1, 2] {
+            data[3] = status;
+            assert!(!is_terminal(&CHANNEL_PROGRAM, &mut data));
+        }
+        data[3] = 3;
+        assert!(is_terminal(&CHANNEL_PROGRAM, &mut data));
+        assert!(!is_terminal(&Pubkey::new_unique(), &mut data));
+        assert!(!is_terminal(&System::id(), &mut data));
+        assert!(is_terminal(&System::id(), &mut []));
+    }
 }

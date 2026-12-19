@@ -288,6 +288,10 @@ pub mod relicpay {
         instructions::agent_payment_channel::top_up(ctx, amount)
     }
 
+    pub fn release_agent_channel_tvl(ctx: Context<ReleaseAgentChannelTvl>) -> Result<()> {
+        instructions::agent_payment_channel::release_tvl(ctx)
+    }
+
     pub fn request_agent_channel_close(ctx: Context<RequestAgentChannelClose>) -> Result<()> {
         instructions::agent_payment_channel::request_close(ctx)
     }

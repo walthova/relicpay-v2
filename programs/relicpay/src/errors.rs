@@ -120,4 +120,6 @@ pub enum RelicPayError {
     InvalidGuardianRotation,
     #[msg("Invalid upstream payment channel account")]
     InvalidPaymentChannel,
+    #[msg("Upstream payment channel has not distributed its escrow")]
+    PaymentChannelNotDistributed,
 }

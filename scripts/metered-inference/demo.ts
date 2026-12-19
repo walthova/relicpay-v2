@@ -23,8 +23,8 @@ const perCallPrompt = "What is the capital of France? Answer in one word.";
 const rentFor = (connection: Connection, key: PublicKey) => connection.getBalance(key, "confirmed");
 const bn = (value: bigint | number) => new BN(value.toString());
 
-async function run(connection: Connection) {
-  const [faucet, owner, agent, merchant] = Array.from({ length: 4 }, () => Keypair.generate());
+async function run(connection: Connection, faucet: Keypair) {
+  const [owner, agent, merchant] = Array.from({ length: 3 }, () => Keypair.generate());
   const provider = new AnchorProvider(connection, new Wallet(faucet), {
     commitment: "confirmed", preflightCommitment: "confirmed",
   });
@@ -62,6 +62,15 @@ async function run(connection: Connection) {
   await send(faucet, ...[owner, agent, merchant].map(key => SystemProgram.transfer({
     fromPubkey: faucet.publicKey, toPubkey: key.publicKey, lamports: LAMPORTS_PER_SOL,
   })));
+  const [programData] = PublicKey.findProgramAddressSync([RELICPAY.toBuffer()],
+    new PublicKey("BPFLoaderUpgradeab1e11111111111111111111111"));
+  await send(faucet, await program.methods.initProtocolConfig().accountsPartial({
+    config: programConfig, authority: faucet.publicKey, upgradeAuthority: faucet.publicKey, programData,
+  }).instruction());
+  const setTvlCap = async (cap: number) => send(faucet, await program.methods.updateRiskLimits(bn(0), bn(cap))
+    .accountsPartial({ config: programConfig, authority: faucet.publicKey }).instruction());
+  const currentTvl = async () => (await program.account.protocolConfig.fetch(programConfig, "confirmed")).currentTvl.toNumber();
+  await setTvlCap(19_000);
   const mintKey = Keypair.generate();
   const mint = mintKey.publicKey;
   await send([faucet, mintKey], SystemProgram.createAccount({
@@ -89,7 +98,8 @@ async function run(connection: Connection) {
     const slot = await connection.getSlot("confirmed");
     const channel = channelAddress(mandate, merchant.publicKey, mint, agent.publicKey, BigInt(salt), BigInt(slot));
     const channelUsdc = ata(mint, channel);
-    const keys = { ...accounts, ownerUsdc, mandateUsdc, channel, channelUsdc, eventAuthority: EVENT_AUTHORITY };
+    const channelTvl = pda(RELICPAY, "channel_tvl", channel.toBuffer());
+    const keys = { ...accounts, ownerUsdc, mandateUsdc, channel, channelUsdc, channelTvl, eventAuthority: EVENT_AUTHORITY };
     const instruction = await program.methods.openAgentChannel(bn(amount), bn(salt), bn(slot)).accountsPartial(keys).instruction();
     // The older local validator uses the pre-SIMD rent formula. Upstream open is prefund-tolerant.
     const prefund = SystemProgram.transfer({ fromPubkey: agent.publicKey, toPubkey: channel, lamports: channelMinimumRent });
@@ -112,11 +122,20 @@ async function run(connection: Connection) {
   const channelRent = await rentFor(connection, primary.channel);
   const escrowRent = await rentFor(connection, primary.channelUsdc);
   const vaultRent = await rentFor(connection, mandateUsdc);
+  const tvlReceiptRent = await rentFor(connection, primary.keys.channelTvl);
+  assert.equal(await currentTvl(), 19_000);
+  const release = async (keys: typeof primary.keys) => program.methods.releaseAgentChannelTvl()
+    .accountsPartial({ ...keys, rentPayer: agent.publicKey }).instruction();
 
   await send(owner, await program.methods.updateAgentMandate(mandateLimits(40_000))
     .accountsPartial({ ...accounts, ownerUsdc }).instruction());
+  await assert.rejects(send(agent, ...(await channelOpen(1, 5)).instructions), /TvlCapExceeded/);
+  await assert.rejects(send(agent, topUp), /TvlCapExceeded/);
+  await assert.rejects(send(merchant, await release(primary.keys)), /PaymentChannelNotDistributed/);
+  assert.equal(await currentTvl(), 19_000);
   await assert.rejects(send(agent, await program.methods.topUpAgentChannel(bn(1001))
     .accountsPartial(primary.keys).instruction()), /AgentPurchaseCapExceeded/);
+  await setTvlCap(20_000);
 
   const model = await startModel(process.env.RELIC_PYTHON ?? "python3", process.env.RELIC_MODEL!,
     process.env.RELIC_DEVICE ?? "cuda");
@@ -207,8 +226,16 @@ async function run(connection: Connection) {
     assert.equal(preview.value.err, null, `upstream still accepts an in-cap signature made after revoke: ${preview.value.logs?.join("\n")}`);
     const settlement = await send(merchant, ...closeInstructions(primary.channel, await state(primary.channel), lastVoucher));
     await send(merchant, ...closeInstructions(secondary.channel, closing));
+    assert.equal(await currentTvl(), 19_000, "upstream distribution alone does not release TVL");
     assert.equal(await rentFor(connection, primary.channelUsdc), 0);
-    const refund = await send(owner, await program.methods.recoverAgentChannelRefund().accountsPartial(primary.keys).instruction());
+    const refund = await send(owner, await release(primary.keys),
+      await program.methods.recoverAgentChannelRefund().accountsPartial(primary.keys).instruction());
+    assert.equal(await currentTvl(), 5_000, "release restores headroom for the full deposited ceiling");
+    assert.equal(await rentFor(connection, primary.keys.channelTvl), 0);
+    await assert.rejects(send(merchant, await release(primary.keys)), /AccountNotInitialized/);
+    assert.equal(await currentTvl(), 5_000, "a second release cannot free TVL reserved for another channel");
+    await send(merchant, await release(secondary.keys));
+    assert.equal(await currentTvl(), 0);
     assert.equal((await getAccount(connection, mandateUsdc, "confirmed")).amount, BigInt(0));
     assert.equal((await getAccount(connection, merchantUsdc, "confirmed")).amount, price * BigInt(samples * 2));
     assert.equal((await getAccount(connection, ownerUsdc, "confirmed")).amount, BigInt(100_000) - price * BigInt(samples * 2));
@@ -226,10 +253,11 @@ async function run(connection: Connection) {
       model: model.modelInfo, example, samplesPerPath: samples, mockUsdcPerCall: "0.001000",
       perCall: { ...timings(baseline), fees: baseline.reduce((sum, row) => sum + row.fees, 0),
         closeFees: baseline.reduce((sum, row) => sum + row.cleanupFee, 0), rentPerAgreementAndEscrow: baseline[0].rent },
-      session: { ...timings(sessions), open, settlement, refund, vaultRent, escrowRent, channelRent,
+      session: { ...timings(sessions), open, settlement, refund, vaultRent, escrowRent, channelRent, tvlReceiptRent,
         channelRentStillLocked: await rentFor(connection, primary.channel), fees: open.fee + settlement.fee + refund.fee },
       checks: ["19,000 total ceiling across two funded channels; third open and top-up rejected",
         "per-channel cap blocks top-up after raising period cap",
+        "protocol TVL cap blocks opens and top-ups; only terminal channels release full ceiling, exactly once",
         "revoke blocks open, top-up, and new HTTP vouchers; a new in-cap voucher still simulates upstream",
         "a full-deposit voucher can settle during forced-close grace (simulation)",
         "existing voucher settles; owner can request close and recover funds even after mandate deletion",
@@ -245,12 +273,13 @@ async function main() {
   assert(process.env.RELIC_MODEL, "Set RELIC_MODEL to a local model directory");
   assert(process.env.RELIC_CHANNEL_SO, "Set RELIC_CHANNEL_SO to the pinned localnet payment_channels.so");
   const root = resolve(__dirname, "../..");
+  const faucet = Keypair.generate();
   const dir = mkdtempSync(resolve(root, "target/metered-localnet-"));
   const log = openSync(resolve(dir, "validator.log"), "w");
   const validator = spawn("solana-test-validator", [
     "--ledger", dir, "--bind-address", "127.0.0.1", "--rpc-port", "18989", "--faucet-port", "18987",
     "--gossip-port", "18988", "--dynamic-port-range", "19100-19150", "--quiet",
-    "--bpf-program", RELICPAY.toBase58(), resolve(root, "target/deploy/relicpay.so"),
+    "--upgradeable-program", RELICPAY.toBase58(), resolve(root, "target/deploy/relicpay.so"), faucet.publicKey.toBase58(),
     "--bpf-program", CHANNEL_PROGRAM.toBase58(), resolve(process.env.RELIC_CHANNEL_SO),
   ], { stdio: ["ignore", log, log] });
   closeSync(log);
@@ -269,7 +298,7 @@ async function main() {
       if (programs.length === 2 && programs.every(program => program?.executable)) break;
       await delay(200);
     }
-    await run(connection);
+    await run(connection, faucet);
   } finally {
     stop();
     process.removeListener("SIGINT", stop);
