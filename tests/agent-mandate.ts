@@ -143,23 +143,28 @@ describe("agent BNPL: agent mandates", () => {
     await mintTo(provider.connection, owner, usdcMint, ownerUsdc, owner, 1_000_000_000);
   });
 
-  it("rejects invalid mandate limits", async () => {
-    await expectError(
-      () =>
-        program.methods
-          .createAgentMandate(limits({ periodCap: USDC(50) })) // below per-purchase cap
-          .accounts({
-            mandate: mandate(),
-            owner: owner.publicKey,
-            agent: agent.publicKey,
-            ownerUsdc,
-            tokenProgram: TOKEN_PROGRAM_ID,
-            systemProgram: SystemProgram.programId,
-          })
-          .signers([owner])
-          .rpc(),
-      "InvalidMandate"
-    );
+  it("rejects invalid mandate limits and an empty merchant allowlist", async () => {
+    for (const invalid of [
+      limits({ periodCap: USDC(50) }), // below per-purchase cap
+      limits({ allowedMerchants: [] }),
+    ]) {
+      await expectError(
+        () =>
+          program.methods
+            .createAgentMandate(invalid)
+            .accounts({
+              mandate: mandate(),
+              owner: owner.publicKey,
+              agent: agent.publicKey,
+              ownerUsdc,
+              tokenProgram: TOKEN_PROGRAM_ID,
+              systemProgram: SystemProgram.programId,
+            })
+            .signers([owner])
+            .rpc(),
+        "InvalidMandate"
+      );
+    }
   });
 
   it("creates a mandate and delegates a bounded allowance to its PDA", async () => {
