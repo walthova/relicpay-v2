@@ -118,4 +118,6 @@ pub enum RelicPayError {
     GuardianCannotUnpause,
     #[msg("Proposed guardian cannot be the current guardian or default address")]
     InvalidGuardianRotation,
+    #[msg("Invalid upstream payment channel account")]
+    InvalidPaymentChannel,
 }
