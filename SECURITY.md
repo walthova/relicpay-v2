@@ -47,5 +47,5 @@ The agent credit line is implemented for localnet/devnet testing and is unaudite
 
 ```bash
 cargo test --manifest-path programs/relicpay/Cargo.toml   # unit tests
-anchor test                                               # 172 integration tests on localnet
+anchor test                                               # 175 integration tests on localnet
 ```

@@ -118,6 +118,10 @@ pub enum RelicPayError {
     GuardianCannotUnpause,
     #[msg("Proposed guardian cannot be the current guardian or default address")]
     InvalidGuardianRotation,
+    #[msg("Invalid upstream payment channel account")]
+    InvalidPaymentChannel,
+    #[msg("Upstream payment channel has not distributed its escrow")]
+    PaymentChannelNotDistributed,
     #[msg("Deposit is too small to mint one lender share")]
     LenderDepositTooSmall,
     #[msg("Withdrawal exceeds the lender position's shares")]
