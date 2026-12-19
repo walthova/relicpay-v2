@@ -31,7 +31,7 @@ An owner's credit line is backed by their staked USDC collateral:
   - Saturates at `0` if `outstanding_debt > credit_limit` (for example, if governance lowers `ltv_bps` while debt is open).
 - **Dual gate on every credit-backed agent draw**:
   An agent draw is allowed **only** if it passes **both**:
-  1. All existing `AgentMandate` checks (`!revoked`, not expired, merchant on `allowed_merchants` if non-empty, `total_price <= per_purchase_cap`, `period_spent + total_price <= period_cap`, `period_purchases < max_purchases_per_period`, and owner co-sign when `approval_threshold > 0 && total_price > approval_threshold`).
+  1. All existing `AgentMandate` checks (`!revoked`, not expired, merchant on the required `allowed_merchants` allowlist, `total_price <= per_purchase_cap`, `period_spent + total_price <= period_cap`, `period_purchases < max_purchases_per_period`, and owner co-sign when `approval_threshold > 0 && total_price > approval_threshold`).
   2. Available credit check (`check_draw(amount, collateral, ltv_bps, outstanding_debt)`), ensuring `amount > 0` and `outstanding_debt + amount <= credit_limit`.
 - **No-credit fallback**:
   The existing `agent_create_agreement` instruction (SPL delegate spending from `owner_usdc` into escrow) remains unchanged for owners who do not use a credit line.
@@ -136,8 +136,9 @@ Staked collateral may later be put to work in DeFi by a yield agent that is in d
    - **Why a new PDA instead of adding fields to `UserStake` or `AgentMandate`:** Keeps `UserStake` (covered by the frozen v1 characterization suite) and `AgentMandate` (which contains `allowed_merchants: Vec<Pubkey>`, where appended trailing fields can read stale bytes on existing accounts) untouched.
 3. **`LendingPool` + `lending_vault`**
    - **Seeds:** `["lending_pool"]` and `["lending_vault", lending_pool.key().as_ref()]`.
-   - **Fields:** `authority: Pubkey`, `usdc_mint: Pubkey`, `total_liquidity: u64`, `total_lent: u64`, `total_repaid: u64`, `bad_debt: u64`, `bump: u8`, `active_principal: u64`, `max_draw_amount: u64`, `max_utilization_bps: u16`, `min_draw_slot_gap: u64`, `pending_authority: Option<Pubkey>`, `authority_epoch: u64`.
-   - **Liquidity accounting:** `total_liquidity` is tracked spendable principal and `active_principal` tracks currently outstanding principal lent out. Funding, repayments, and recoveries increase `total_liquidity`; draws decrease `total_liquidity` and increase `active_principal`; repayments and default settlements decrease `active_principal`. Direct vault transfers are not tracked, and this version has no provider shares or liquidity withdrawal.
+   - **Fields:** `authority: Pubkey`, `usdc_mint: Pubkey`, `total_liquidity: u64`, `total_lent: u64`, `total_repaid: u64`, `bad_debt: u64`, `bump: u8`, `active_principal: u64`, `max_draw_amount: u64`, `max_utilization_bps: u16`, `min_draw_slot_gap: u64`, `pending_authority: Option<Pubkey>`, `authority_epoch: u64`, `total_shares: u64`, `total_withdrawn: u64`.
+   - **Liquidity accounting:** `total_liquidity` is tracked spendable principal and `active_principal` tracks currently outstanding principal lent out. Funding, repayments, and recoveries increase `total_liquidity`; draws and lender withdrawals decrease `total_liquidity`; draws increase `active_principal`; repayments and default settlements decrease `active_principal`. `total_withdrawn` is cumulative principal paid out to lenders. Direct vault transfers are not tracked and do not mint shares or become withdrawable liquidity.
+   - **Provider shares:** Every funder receives shares in a `LenderPosition` PDA (seeds `["lender_position", lending_pool, lender]`). The first deposit into an empty pool mints shares 1:1; later deposits mint `floor(amount * total_shares / (total_liquidity + active_principal))`, rejecting deposits too small to mint one share. `withdraw_lending_pool` converts the requested USDC amount back to shares with `ceil(amount * total_shares / (total_liquidity + active_principal))`, requires those shares in the caller's position, and pays at most the currently liquid principal. This makes withdrawals pro-rata while rounding against the caller; bad debt is excluded from share asset value. When a withdrawal burns the position's last share, the empty position closes and its rent returns to the lender; a later deposit re-creates it.
    - **Lending-pool safety guards:** `max_draw_amount` caps each single draw (`0` disables the cap); `max_utilization_bps` (`0..=10_000`, `0` disables) enforces `(active_principal + draw) / (total_liquidity + active_principal) <= max_utilization_bps / 10_000`; `min_draw_slot_gap` (`0` disables) blocks same-slot multi-draw, draw-and-repay, and draw-and-unstake flash-loan bundles when `>= 1` and enforces an N-slot cooldown between draws on the same credit line.
 4. **`CreditDraw` (one per credit-backed agent purchase)**
    - **Seeds:** `["credit_draw", owner.key().as_ref(), product_id.as_bytes()]`.
@@ -148,7 +149,7 @@ Staked collateral may later be put to work in DeFi by a yield agent that is in d
 | Instruction | Signer(s) | Summary | Existing instructions touched |
 |---|---|---|---|
 | `init_credit_config` / `update_credit_config` / `set_credit_paused` | Upgrade authority (init) / credit authority (update, pause or unpause) / guardian (pause only) | Creates `CreditConfig` with the existing stake pool's mint, sets `ltv_bps <= 8_000`, and toggles emergency pause (`set_credit_paused` changes only `paused` without altering LTV; repayments, closing draws, eligible unstaking, and default settlement remain available while paused). | Initialize the stake pool first. |
-| `init_lending_pool` / `fund_lending_pool` / `update_lending_pool_guards` *(Option A)* | Upgrade authority (init) / liquidity provider (fund) / pool authority (guards) | Creates `LendingPool` + `lending_vault`, deposits USDC liquidity, and configures `max_draw_amount`, `max_utilization_bps <= 10_000`, and `min_draw_slot_gap`. | None. |
+| `init_lending_pool` / `fund_lending_pool` / `withdraw_lending_pool` / `update_lending_pool_guards` *(Option A)* | Upgrade authority (init) / liquidity provider (fund or withdraw) / pool authority (guards) | Creates `LendingPool` + `lending_vault`, deposits USDC liquidity into pro-rata lender shares, withdraws liquid principal against those shares, and configures `max_draw_amount`, `max_utilization_bps <= 10_000`, and `min_draw_slot_gap`. | None. |
 | `propose_credit_authority` / `accept_credit_authority` and `propose_lending_pool_authority` / `accept_lending_pool_authority` | Current authority (propose or cancel with `None`) / proposed authority (accept) | Two-step signing-key rotation increments `authority_epoch` and removes the old key's authority on acceptance. A credit authority handover cancels any pending guardian proposal and moves the guardian role to the new authority if both roles shared the old key. A distinct guardian is unchanged. | None. |
 | `propose_credit_guardian` / `accept_credit_guardian` | Credit authority (propose or cancel with `None`) / proposed guardian (accept) | Two-step signing-key rotation emits proposal and rotation events, increments `guardian_epoch` on acceptance, and leaves `paused` unchanged. A distinct guardian cannot unpause, update credit config or lending-pool guards, or propose rotations. | None. |
 | `authorize_agent_credit` | Mandate owner | Signs for the current `expected_generation` and allows collateral-backed draws only for that instance. Revoking the mandate stops new draws; recreation advances the generation so old approvals are rejected. | No change to SPL delegate spending. |
@@ -165,13 +166,14 @@ Credit draws require the governance-configured mint to match the legacy stake po
 ## 9. Lending-pool accounting invariants
 
 All amounts are in USDC base units. Let `F` be the cumulative amount of successful
-`fund_lending_pool` calls and `R` the cumulative collateral recovered by successful
-`settle_credit_default` calls. Neither is stored as a separate pool counter.
+`fund_lending_pool` calls, `R` the cumulative collateral recovered by successful
+`settle_credit_default` calls, and `W` the pool's stored `total_withdrawn` counter.
+`F` and `R` are not stored as separate pool counters.
 
 ```text
-total_liquidity + total_lent = F + total_repaid + R
+total_liquidity + total_lent + total_withdrawn = F + total_repaid + R
 total_lent = total_repaid + R + active_principal + bad_debt
-total_liquidity + active_principal + bad_debt = F
+total_liquidity + active_principal + bad_debt + total_withdrawn = F
 ```
 
 Funding increases tracked liquidity. A draw moves principal from liquidity to active
@@ -179,7 +181,9 @@ principal and increases cumulative `total_lent`. A repayment reverses that movem
 and increases cumulative `total_repaid`. Freezing changes the draw from `Active` to
 `DefaultPending` but leaves its unpaid principal active. Settlement removes the
 entire unpaid principal from `active_principal`: the recovered portion increases
-liquidity, and any shortfall increases `bad_debt`. Recovered collateral is transferred
+liquidity, and any shortfall increases `bad_debt`. A lender withdrawal decreases
+`total_liquidity` by the paid amount and increases `total_withdrawn` by the same
+amount. Recovered collateral is transferred
 from the stake `pool_vault` into the **lending vault**, where it forms part of
 lendable liquidity; it does not count as `total_repaid`. Pause, unstake and closing
 terminal draws do not change the lending-pool counters.

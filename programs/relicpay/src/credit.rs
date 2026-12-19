@@ -171,6 +171,50 @@ pub fn check_pool_guards(
     Ok(())
 }
 
+/// Tracked lending-pool assets backing lender shares. Bad debt is excluded:
+/// it is principal already written off, not an asset lenders can claim.
+pub fn lending_pool_assets(total_liquidity: u64, active_principal: u64) -> Result<u64> {
+    total_liquidity
+        .checked_add(active_principal)
+        .ok_or_else(|| error!(RelicPayError::MathOverflow))
+}
+
+/// Shares minted for a deposit. The first deposit into an empty pool is 1:1;
+/// later deposits round down so they never receive more than pro-rata ownership.
+pub fn lending_deposit_shares(amount: u64, total_assets: u64, total_shares: u64) -> Result<u64> {
+    require!(amount > 0, RelicPayError::InvalidAmount);
+    if total_shares == 0 {
+        require!(total_assets == 0, RelicPayError::LendingPoolInsolvent);
+        return Ok(amount);
+    }
+    require!(total_assets > 0, RelicPayError::LendingPoolInsolvent);
+    let shares = (amount as u128)
+        .checked_mul(total_shares as u128)
+        .ok_or(RelicPayError::MathOverflow)?
+        .checked_div(total_assets as u128)
+        .ok_or(RelicPayError::MathOverflow)?;
+    let shares = u64::try_from(shares).map_err(|_| error!(RelicPayError::MathOverflow))?;
+    require!(shares > 0, RelicPayError::LenderDepositTooSmall);
+    Ok(shares)
+}
+
+/// Shares burned for a withdrawal. Withdrawals round up so the pool never
+/// pays out more ownership than the shares being burned represent.
+pub fn lending_withdrawal_shares(amount: u64, total_assets: u64, total_shares: u64) -> Result<u64> {
+    require!(amount > 0, RelicPayError::InvalidAmount);
+    require!(total_shares > 0, RelicPayError::InsufficientLenderShares);
+    require!(total_assets > 0, RelicPayError::LendingPoolInsolvent);
+    let numerator = (amount as u128)
+        .checked_mul(total_shares as u128)
+        .ok_or(RelicPayError::MathOverflow)?
+        .checked_add((total_assets - 1) as u128)
+        .ok_or(RelicPayError::MathOverflow)?;
+    let shares = numerator
+        .checked_div(total_assets as u128)
+        .ok_or(RelicPayError::MathOverflow)?;
+    u64::try_from(shares).map_err(|_| error!(RelicPayError::MathOverflow))
+}
+
 /// Validates a proposed authority rotation target. `None` cancels a pending
 /// rotation; `Some(candidate)` must be non-default and differ from the active
 /// authority.
@@ -548,6 +592,73 @@ mod tests {
         assert_eq!(
             validate_authority_proposal(current, Some(Pubkey::default())).unwrap_err(),
             error!(RelicPayError::InvalidAuthorityRotation)
+        );
+    }
+
+    #[test]
+    fn lender_share_math_is_pro_rata_and_rounds_against_the_caller() {
+        assert_eq!(
+            lending_pool_assets(400 * USDC, 600 * USDC).unwrap(),
+            1_000 * USDC
+        );
+
+        // The first deposit into an empty pool is 1:1.
+        assert_eq!(
+            lending_deposit_shares(250 * USDC, 0, 0).unwrap(),
+            250 * USDC
+        );
+        // Later deposits round down: 100 * 1_000 / 2_000 = 50.
+        assert_eq!(
+            lending_deposit_shares(100 * USDC, 2_000 * USDC, 1_000 * USDC).unwrap(),
+            50 * USDC
+        );
+        // A positive deposit that cannot mint even one share is rejected.
+        assert_eq!(
+            lending_deposit_shares(1, 1_000, 1).unwrap_err(),
+            error!(RelicPayError::LenderDepositTooSmall)
+        );
+
+        // Withdrawals round up: 333 * 3 / 1_000 burns 1 share, while 334 burns 2.
+        assert_eq!(lending_withdrawal_shares(333, 1_000, 3).unwrap(), 1);
+        assert_eq!(lending_withdrawal_shares(334, 1_000, 3).unwrap(), 2);
+        // Withdrawing exact full asset value burns every share.
+        assert_eq!(lending_withdrawal_shares(1_000, 1_000, 3).unwrap(), 3);
+    }
+
+    #[test]
+    fn lender_share_math_rejects_inconsistent_or_overflowing_state() {
+        assert_eq!(
+            lending_deposit_shares(1, 100, 0).unwrap_err(),
+            error!(RelicPayError::LendingPoolInsolvent)
+        );
+        assert_eq!(
+            lending_deposit_shares(1, 0, 1).unwrap_err(),
+            error!(RelicPayError::LendingPoolInsolvent)
+        );
+        assert_eq!(
+            lending_withdrawal_shares(1, 100, 0).unwrap_err(),
+            error!(RelicPayError::InsufficientLenderShares)
+        );
+        assert_eq!(
+            lending_withdrawal_shares(1, 0, 1).unwrap_err(),
+            error!(RelicPayError::LendingPoolInsolvent)
+        );
+        assert_eq!(
+            lending_deposit_shares(0, 0, 0).unwrap_err(),
+            error!(RelicPayError::InvalidAmount)
+        );
+        assert_eq!(
+            lending_withdrawal_shares(0, 100, 100).unwrap_err(),
+            error!(RelicPayError::InvalidAmount)
+        );
+        assert!(lending_pool_assets(u64::MAX, 1).is_err());
+        assert_eq!(
+            lending_deposit_shares(u64::MAX, u64::MAX, u64::MAX).unwrap(),
+            u64::MAX
+        );
+        assert_eq!(
+            lending_withdrawal_shares(u64::MAX, u64::MAX, u64::MAX).unwrap(),
+            u64::MAX
         );
     }
 }

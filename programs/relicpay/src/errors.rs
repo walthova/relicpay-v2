@@ -122,4 +122,10 @@ pub enum RelicPayError {
     InvalidPaymentChannel,
     #[msg("Upstream payment channel has not distributed its escrow")]
     PaymentChannelNotDistributed,
+    #[msg("Deposit is too small to mint one lender share")]
+    LenderDepositTooSmall,
+    #[msg("Withdrawal exceeds the lender position's shares")]
+    InsufficientLenderShares,
+    #[msg("Lending-pool share accounting is inconsistent")]
+    LendingPoolInsolvent,
 }

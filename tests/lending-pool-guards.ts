@@ -298,7 +298,13 @@ describe("lending-pool security guards and authority rotation", () => {
       .rpc();
     await local.program.methods
       .fundLendingPool(usdc(1_000))
-      .accounts({ lendingPool, lendingVault, provider: payer.publicKey, providerUsdc })
+      .accounts({
+        lendingPool,
+        lendingVault,
+        provider: payer.publicKey,
+        providerUsdc,
+        lenderPosition: pda("lender_position", lendingPool.toBuffer(), payer.publicKey.toBuffer()),
+      })
       .rpc();
   });
 
@@ -383,7 +389,7 @@ describe("lending-pool security guards and authority rotation", () => {
   });
 
   async function waitForSlot(targetSlot: number) {
-    while ((await local.connection.getSlot("processed")) < targetSlot) {
+    while ((await local.connection.getSlot("confirmed")) < targetSlot) {
       await delay(150);
     }
   }
