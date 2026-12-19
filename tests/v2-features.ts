@@ -891,6 +891,37 @@ describe("relicpay v2 features", () => {
         "current_tvl must shrink by the entire escrowed balance on cancellation"
       );
     });
+
+    it("does not free other agreements' TVL headroom when cancelling escrow with a surplus", async () => {
+      const config = configPDA();
+      await createAgreement("v2-tvl-still-active", new BN(20_000_000), 2, new BN(1));
+      const { currentTvl: remainingTvl } = await program.account.protocolConfig.fetch(config);
+      const { agreement, escrow } = await createAgreement(
+        "v2-tvl-cancel-surplus", new BN(20_000_000), 2, new BN(1)
+      );
+      await transfer(provider.connection, buyer, buyerUsdc, escrow, buyer, 5_000_000);
+      const { currentTvl, tvlCap, maxAgreementDeposit } = await program.account.protocolConfig.fetch(config);
+      const setCap = (cap: BN) => program.methods.updateRiskLimits(maxAgreementDeposit, cap)
+        .accounts({ config, authority: govAuthority.publicKey }).signers([govAuthority]).rpc();
+      assert.equal(currentTvl.sub(remainingTvl).toString(), "10000000");
+      await setCap(currentTvl);
+
+      try {
+        await program.methods.cancelAgreement()
+          .accounts({ agreement, buyer: buyer.publicKey, buyerUsdc, escrowUsdc: escrow, merchantUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+          .signers([buyer]).rpc();
+        assert.equal((await getAccount(provider.connection, escrow)).amount.toString(), "0");
+        await rejects(
+          createAgreement("v2-tvl-surplus-headroom", new BN(24_000_000), 2, new BN(1)),
+          /TvlCapExceeded/,
+          "cancellation must not make the surplus available as TVL headroom"
+        );
+        const after = await program.account.protocolConfig.fetch(config);
+        assert.equal(after.currentTvl.toString(), remainingTvl.toString());
+      } finally {
+        await setCap(tvlCap);
+      }
+    });
   });
 
   // ── v2.1: KaminoConfig — landing pad for real Kamino Lend CPI ──────────────
