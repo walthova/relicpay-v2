@@ -23,6 +23,8 @@ const poolVault = pda("pool_vault", stakePool.toBuffer());
 const creditConfig = pda("credit_config");
 const lendingPool = pda("lending_pool");
 const lendingVault = pda("lending_vault", lendingPool.toBuffer());
+const lenderPosition = (lender: PublicKey) =>
+  pda("lender_position", lendingPool.toBuffer(), lender.toBuffer());
 const pool = { lendingPool, lendingVault };
 const grace = 7 * 24 * 60 * 60;
 const interval = 3600;
@@ -237,8 +239,9 @@ describe("agent credit: upfront lending pool", () => {
   async function ageDraws(products: string[]) {
     const drawProducts = new Map(products.map((product) => [borrower.drawAddress(product).toBase58(), product]));
     const keys = [usdcMint, agent.publicKey, borrower.owner.publicKey, borrower.ownerUsdc, merchantUsdc,
-      stakePool, poolVault, creditConfig, lendingPool, lendingVault, borrower.userStake,
-      borrower.creditLine, borrower.mandate, agentUsdc, providerUsdc, ...products.map(borrower.drawAddress)];
+      stakePool, poolVault, creditConfig, lendingPool, lendingVault, lenderPosition(payer.publicKey),
+      borrower.userStake, borrower.creditLine, borrower.mandate, agentUsdc, providerUsdc,
+      ...products.map(borrower.drawAddress)];
     const accounts = await local.connection.getMultipleAccountsInfo(keys);
     const fixtureDir = await mkdtemp(join(root, "aged-accounts-"));
     // Replay the real account data on a fresh validator, changing only draw start times.
@@ -308,7 +311,22 @@ describe("agent credit: upfront lending pool", () => {
     }).signers(upgradeAuthority === payer ? [] : [upgradeAuthority]).rpc();
   const fund = (amount: anchor.BN) => local.program.methods.fundLendingPool(amount).accounts({
     ...pool, provider: payer.publicKey, providerUsdc,
+    lenderPosition: lenderPosition(payer.publicKey),
   }).rpc();
+  const fundAs = (lender: Keypair, lenderUsdc: PublicKey, amount: anchor.BN) =>
+    local.program.methods.fundLendingPool(amount).accounts({
+      ...pool, provider: lender.publicKey, providerUsdc: lenderUsdc,
+      lenderPosition: lenderPosition(lender.publicKey),
+    }).signers([lender]).rpc();
+  const withdraw = (amount: anchor.BN) => local.program.methods.withdrawLendingPool(amount).accounts({
+    ...pool, lender: payer.publicKey, lenderUsdc: providerUsdc,
+    lenderPosition: lenderPosition(payer.publicKey),
+  }).rpc();
+  const withdrawAs = (lender: Keypair, lenderUsdc: PublicKey, amount: anchor.BN) =>
+    local.program.methods.withdrawLendingPool(amount).accounts({
+      ...pool, lender: lender.publicKey, lenderUsdc,
+      lenderPosition: lenderPosition(lender.publicKey),
+    }).signers([lender]).rpc();
 
   describe("governance and funding", () => {
     before(startFixtures);
@@ -611,6 +629,106 @@ describe("agent credit: upfront lending pool", () => {
     });
   });
 
+  describe("lender withdrawals", () => {
+    before(async () => {
+      await startFixtures();
+      await initConfig(payer);
+      await initPool(usdcMint, payer);
+      await configure(8000);
+      await prepareBorrower();
+    });
+    after(stopFixtures);
+
+    it("tracks lender shares across deposits, illiquid credit, repayment, withdrawal, and restart", async () => {
+      const assertClosedPosition = async (address: PublicKey) => {
+        const closed = await local.connection.getAccountInfo(address);
+        if (closed !== null) {
+          assert.equal(closed.lamports, 0, "position rent is recovered");
+          assert.equal(closed.data.length, 0, "position data is cleared");
+          assert.isTrue(closed.owner.equals(SystemProgram.programId), "position owner is reset");
+        }
+      };
+
+      await fund(usdc(500));
+      const payerPositionAddress = lenderPosition(payer.publicKey);
+      let position: any = await local.program.account.lenderPosition.fetch(payerPositionAddress);
+      assert.ok(position.pool.equals(lendingPool));
+      assert.ok(position.lender.equals(payer.publicKey));
+      assert.equal(position.shares.toString(), "500000000");
+      assert.equal((await fetchPool()).totalShares.toString(), "500000000");
+      await expectError(() => withdraw(usdc(0)), "InvalidAmount");
+
+      const secondLender = Keypair.generate();
+      await local.provider.sendAndConfirm(new Transaction().add(SystemProgram.transfer({
+        fromPubkey: payer.publicKey,
+        toPubkey: secondLender.publicKey,
+        lamports: LAMPORTS_PER_SOL,
+      })));
+      const secondUsdc = await createAccount(
+        local.connection,
+        payer,
+        usdcMint,
+        secondLender.publicKey,
+      );
+      await mintTo(local.connection, payer, usdcMint, secondUsdc, payer, 250_000_000);
+      await fundAs(secondLender, secondUsdc, usdc(250));
+      position = await local.program.account.lenderPosition.fetch(lenderPosition(secondLender.publicKey));
+      assert.equal(position.shares.toString(), "250000000");
+      assert.equal((await fetchPool()).totalShares.toString(), "750000000");
+
+      await draw("withdrawal-coverage", usdc(400));
+      let poolAccount = await fetchPool();
+      assert.equal(poolAccount.totalLiquidity.toString(), "350000000");
+      assert.equal(poolAccount.activePrincipal.toString(), "400000000");
+      await expectError(() => withdraw(usdc(351)), "InsufficientLendingLiquidity");
+
+      const providerBefore = await balance(providerUsdc);
+      const vaultBefore = await balance(lendingVault);
+      await withdraw(usdc(300));
+      assert.equal(await balance(providerUsdc), providerBefore + 300_000_000n);
+      assert.equal(await balance(lendingVault), vaultBefore - 300_000_000n);
+      poolAccount = await fetchPool();
+      assert.equal(poolAccount.totalLiquidity.toString(), "50000000");
+      assert.equal(poolAccount.totalShares.toString(), "450000000");
+      assert.equal(poolAccount.totalWithdrawn.toString(), "300000000");
+      position = await local.program.account.lenderPosition.fetch(payerPositionAddress);
+      assert.equal(position.shares.toString(), "200000000");
+
+      await repay("withdrawal-coverage", usdc(400));
+      poolAccount = await fetchPool();
+      assert.equal(poolAccount.totalLiquidity.toString(), "450000000");
+      assert.equal(poolAccount.activePrincipal.toString(), "0");
+      await expectError(() => withdraw(usdc(201)), "InsufficientLenderShares");
+
+      await withdraw(usdc(200));
+      await assertClosedPosition(payerPositionAddress);
+      poolAccount = await fetchPool();
+      assert.equal(poolAccount.totalShares.toString(), "250000000");
+      assert.equal(poolAccount.totalLiquidity.toString(), "250000000");
+      assert.equal(poolAccount.totalWithdrawn.toString(), "500000000");
+
+      const secondBefore = await balance(secondUsdc);
+      await withdrawAs(secondLender, secondUsdc, usdc(250));
+      assert.equal(await balance(secondUsdc), secondBefore + 250_000_000n);
+      await assertClosedPosition(lenderPosition(secondLender.publicKey));
+      poolAccount = await fetchPool();
+      assert.equal(poolAccount.totalShares.toString(), "0");
+      assert.equal(poolAccount.totalLiquidity.toString(), "0");
+      assert.equal(poolAccount.totalWithdrawn.toString(), "750000000");
+      assert.equal(await balance(lendingVault), 0n);
+
+      // Once every share is burned and no asset remains, a fresh deposit restarts 1:1.
+      await fund(usdc(100));
+      position = await local.program.account.lenderPosition.fetch(payerPositionAddress);
+      assert.equal(position.shares.toString(), "100000000");
+      poolAccount = await fetchPool();
+      assert.equal(poolAccount.totalShares.toString(), "100000000");
+      assert.equal(poolAccount.totalLiquidity.toString(), "100000000");
+      assert.equal(poolAccount.totalWithdrawn.toString(), "750000000");
+      assert.equal(await balance(lendingVault), 100_000_000n);
+    });
+  });
+
   describe("lending-pool accounting invariants", () => {
     const seeds = [0x6a09e667, 0xbb67ae85, 0x3c6ef372];
     if (process.env.RELICPAY_FUZZ_SEED !== undefined) {
@@ -658,13 +776,14 @@ describe("agent credit: upfront lending pool", () => {
           const lent = units(account.totalLent);
           const repaid = units(account.totalRepaid);
           const badDebt = units(account.badDebt);
+          const withdrawn = units(account.totalWithdrawn);
           const unpaid = draws.reduce((sum, entry) =>
             entry.state.active || entry.state.defaultPending
               ? sum + units(entry.principal) - units(entry.amountRepaid)
               : sum, 0n);
-          assert.equal(liquidity + lent, funded + repaid + recovered, "tracked liquidity");
+          assert.equal(liquidity + lent + withdrawn, funded + repaid + recovered, "tracked liquidity");
           assert.equal(lent, repaid + recovered + active + badDebt, "principal disposition");
-          assert.equal(liquidity + active + badDebt, funded, "conservation");
+          assert.equal(liquidity + active + badDebt + withdrawn, funded, "conservation");
           assert.equal(active, unpaid, "unpaid Active or DefaultPending draw principal");
           assert.isTrue(vault >= liquidity, "vault covers tracked liquidity");
           assert.equal(vault - liquidity, donated, "direct transfers remain untracked");

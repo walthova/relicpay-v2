@@ -20,6 +20,8 @@ pub fn init_lending_pool_handler(ctx: Context<InitLendingPool>) -> Result<()> {
         min_draw_slot_gap: 0,
         pending_authority: None,
         authority_epoch: 0,
+        total_shares: 0,
+        total_withdrawn: 0,
     });
     Ok(())
 }

@@ -17,6 +17,7 @@ pub const SEED_CREDIT_LINE: &[u8] = b"credit_line";
 pub const SEED_CREDIT_DRAW: &[u8] = b"credit_draw";
 pub const SEED_LENDING_POOL: &[u8] = b"lending_pool";
 pub const SEED_LENDING_VAULT: &[u8] = b"lending_vault";
+pub const SEED_LENDER_POSITION: &[u8] = b"lender_position";
 pub const SEED_COLLATERAL_STRATEGY: &[u8] = b"collateral_strategy";
 pub const SEED_STRATEGY_COLLATERAL_VAULT: &[u8] = b"strategy_collateral_vault";
 
@@ -53,7 +54,7 @@ pub const TIER_3_MIN: u64 = 200_000_000; // $200 → 2.0% off
 pub const TIER_4_MIN: u64 = 500_000_000; // $500 → 3.0% off
 
 /// Agent BNPL: most merchants an owner can allow-list on one mandate.
-/// An empty list means "any merchant" (still bounded by the caps).
+/// Every mandate must name at least one approved merchant.
 pub const MAX_MANDATE_MERCHANTS: usize = 8;
 
 /// Hard protocol ceiling on agent credit-line loan-to-value (80% = 8,000 bps).

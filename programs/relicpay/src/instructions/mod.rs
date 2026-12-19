@@ -45,6 +45,7 @@ pub mod update_credit_config;
 pub mod update_lending_pool_guards;
 pub mod update_pool_rate;
 pub mod update_strategy_limits;
+pub mod withdraw_lending_pool;
 
 pub use accept_credit_authority::*;
 pub use accept_credit_guardian::*;
@@ -92,3 +93,4 @@ pub use update_credit_config::*;
 pub use update_lending_pool_guards::*;
 pub use update_pool_rate::*;
 pub use update_strategy_limits::*;
+pub use withdraw_lending_pool::*;

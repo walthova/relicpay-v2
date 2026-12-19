@@ -168,6 +168,8 @@ mod tests {
                 min_draw_slot_gap: 0,
                 pending_authority: None,
                 authority_epoch: 0,
+                total_shares: 0,
+                total_withdrawn: 0,
             };
             record_default(&mut pool, remaining, recovered).unwrap();
             assert_eq!(pool.active_principal, 25);

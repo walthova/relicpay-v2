@@ -394,6 +394,10 @@ pub mod relicpay {
         instructions::fund_lending_pool::fund_lending_pool_handler(ctx, amount)
     }
 
+    pub fn withdraw_lending_pool(ctx: Context<WithdrawLendingPool>, amount: u64) -> Result<()> {
+        instructions::withdraw_lending_pool::withdraw_lending_pool_handler(ctx, amount)
+    }
+
     pub fn authorize_agent_credit(
         ctx: Context<AuthorizeAgentCredit>,
         expected_generation: u64,

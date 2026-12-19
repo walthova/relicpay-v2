@@ -14,8 +14,9 @@ only on localnet and is unaudited.
   Complete the guardian's two-step handover and verify the guardian differs from
   the credit and lending-pool authorities before enabling credit draws.
 - [ ] **Fresh accounts:** #39 changed the layouts of `CreditConfig`,
-  `LendingPool`, `CreditLine`, and `CreditDraw`. The guardian fields also extend
-  `CreditConfig`. Plan for fresh accounts, not an in-place migration.
+  `LendingPool`, `CreditLine`, and `CreditDraw`; lender withdrawals extend
+  `LendingPool` again and add per-lender `LenderPosition` PDAs. Plan for fresh
+  accounts, not an in-place migration.
 - [ ] **SBPFv3 build:** Any devnet build must target SBPFv3 (SIMD-0500 is active
   on devnet).
 - [ ] Collateral deployment stays disabled (no CollateralStrategy initialized) on devnet until reviewed.
