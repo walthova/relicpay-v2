@@ -194,13 +194,19 @@ async function run(connection: Connection) {
     await send(owner, await program.methods.closeAgentMandate().accountsPartial(accounts).instruction());
     await send(owner, await program.methods.requestAgentChannelClose().accountsPartial(secondary.keys).instruction());
     const state = async (channel: PublicKey) => decodeChannel(await connection.getAccountInfo(channel, "confirmed"));
-    assert.equal((await state(secondary.channel)).status, 2);
+    const closing = await state(secondary.channel);
+    assert.equal(closing.status, 2);
+    const closingVoucher = signVoucher(secondary.channel, closing.deposit, agent);
+    const closingPreview = await connection.simulateTransaction(
+      new Transaction().add(...closeInstructions(secondary.channel, closing, closingVoucher)), [merchant],
+    );
+    assert.equal(closingPreview.value.err, null, `merchant can settle a voucher during forced-close grace: ${closingPreview.value.logs?.join("\n")}`);
     const preview = await connection.simulateTransaction(
       new Transaction().add(...closeInstructions(primary.channel, await state(primary.channel), laterVoucher)), [merchant],
     );
     assert.equal(preview.value.err, null, `upstream still accepts an in-cap signature made after revoke: ${preview.value.logs?.join("\n")}`);
     const settlement = await send(merchant, ...closeInstructions(primary.channel, await state(primary.channel), lastVoucher));
-    await send(merchant, ...closeInstructions(secondary.channel, await state(secondary.channel)));
+    await send(merchant, ...closeInstructions(secondary.channel, closing));
     assert.equal(await rentFor(connection, primary.channelUsdc), 0);
     const refund = await send(owner, await program.methods.recoverAgentChannelRefund().accountsPartial(primary.keys).instruction());
     assert.equal((await getAccount(connection, mandateUsdc, "confirmed")).amount, BigInt(0));
@@ -225,6 +231,7 @@ async function run(connection: Connection) {
       checks: ["19,000 total ceiling across two funded channels; third open and top-up rejected",
         "per-channel cap blocks top-up after raising period cap",
         "revoke blocks open, top-up, and new HTTP vouchers; a new in-cap voucher still simulates upstream",
+        "a full-deposit voucher can settle during forced-close grace (simulation)",
         "existing voucher settles; owner can request close and recover funds even after mandate deletion",
         "initial 402, partial installment and replays rejected; exact merchant and owner token balances"],
     }, null, 2));

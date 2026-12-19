@@ -65,7 +65,7 @@ TS_NODE_TRANSPILE_ONLY=1 node -r ts-node/register scripts/metered-inference/demo
 
 The demo starts its own loopback validator and HTTP service, checks both payment paths and prints a JSON report. It uses CUDA by default and fails rather than silently falling back. For an explicit CPU comparison use `RELIC_DEVICE=cpu`. SmolLM2-135M-Instruct is Apache-2.0; weights are not bundled. The HTTP server takes an injectable inference function; the demo uses a persistent Transformers worker.
 
-Compatibility with Solana CLI 3.0.11's test validator: the client prefunds the channel PDA to the validator's rent minimum in the same transaction as `open`; the pinned upstream build uses Pinocchio's newer rent formula. Final settlement distributes the merchant payment and payer refund in separate instructions in one transaction, since the validator's bundled legacy SPL Token program does not support the newer multi-transfer `Batch` CPI.
+Compatibility with Solana CLI 3.0.11's test validator: the client prefunds the channel PDA to the validator's rent minimum in the same transaction as `open`; the pinned upstream build uses Pinocchio's newer rent formula. For an open channel, final settlement distributes the merchant payment and payer refund in separate instructions because the validator's bundled legacy SPL Token program lacks multi-transfer `Batch` CPI support. During forced-close grace, upstream only accepts a final voucher via the merchant-signed `settle_and_seal` instruction. The demo simulates a full-deposit voucher in that state; final distribution with both a merchant payout and a nonzero payer refund requires a Batch-capable SPL Token program.
 
 Suggested Devin Ubuntu blueprint addition (not applied):
 

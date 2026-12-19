@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { Keypair, PublicKey } from "@solana/web3.js";
-import { CHANNEL_PROGRAM, RELICPAY, signVoucher, verifyVoucher, voucherBytes } from "../scripts/metered-inference/channel";
+import { Ed25519Program, Keypair, PublicKey, SYSVAR_INSTRUCTIONS_PUBKEY } from "@solana/web3.js";
+import { CHANNEL_PROGRAM, closeInstructions, RELICPAY, signVoucher, verifyVoucher, voucherBytes } from "../scripts/metered-inference/channel";
 import { startInference } from "../scripts/metered-inference/http";
 
 describe("Metered inference", () => {
@@ -16,6 +16,27 @@ describe("Metered inference", () => {
     assert.throws(() => verifyVoucher({ ...proof, voucher: { ...proof.voucher, cumulativeAmount: "1251" } }, channel, agent.publicKey));
     assert.throws(() => verifyVoucher(proof, key(), agent.publicKey));
     assert.throws(() => verifyVoucher(proof, channel, key()));
+  });
+
+  it("uses the payee-signed cooperative close for a voucher during forced-close grace", () => {
+    const channel = key();
+    const state = {
+      status: 2, deposit: BigInt(2000), settled: BigInt(0), openSlot: BigInt(0),
+      mint: key(), merchant: key(), payer: key(), rentPayer: key(), signer: agent.publicKey,
+    };
+    const voucher = signVoucher(channel, BigInt(1000), agent);
+    const [verify, seal, distribute] = closeInstructions(channel, state, voucher);
+    assert(verify.programId.equals(Ed25519Program.programId));
+    assert(seal.programId.equals(CHANNEL_PROGRAM));
+    assert.deepEqual([...seal.data], [4, 1]);
+    assert.deepEqual(seal.keys, [
+      { pubkey: state.merchant, isSigner: true, isWritable: false },
+      { pubkey: channel, isSigner: false, isWritable: true },
+      { pubkey: SYSVAR_INSTRUCTIONS_PUBKEY, isSigner: false, isWritable: false },
+    ]);
+    assert.equal(distribute.data[0], 7);
+    assert.deepEqual(closeInstructions(channel, { ...state, status: 0 }, voucher).slice(1)
+      .map(ix => [...ix.data]), [[2], [7, 0, 0, 0, 0], [4, 0], [7, 0, 0, 0, 0]]);
   });
 
   it("charges once, rejects invalid proofs before inference, and stops new vouchers on revocation", async () => {

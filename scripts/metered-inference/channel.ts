@@ -87,9 +87,10 @@ export function verifyVoucher(proof: SignedVoucher, channel: PublicKey, authoriz
 export function closeInstructions(channel: PublicKey, state: ReturnType<typeof decodeChannel>, voucher?: SignedVoucher) {
   const { mint, merchant, payer, signer, rentPayer } = state;
   const proof = voucher && verifyVoucher(voucher, channel, signer);
+  const closing = state.status === 2;
   const meta = (pubkey: PublicKey, isWritable = false, isSigner = false) => ({ pubkey, isWritable, isSigner });
-  const seal = new TransactionInstruction({
-    programId: CHANNEL_PROGRAM, data: Buffer.from([4, 0]),
+  const settleAndSeal = new TransactionInstruction({
+    programId: CHANNEL_PROGRAM, data: Buffer.from([4, closing && proof ? 1 : 0]),
     keys: [meta(merchant, false, true), meta(channel, true), meta(SYSVAR_INSTRUCTIONS_PUBKEY)],
   });
   const distribute = new TransactionInstruction({
@@ -103,8 +104,11 @@ export function closeInstructions(channel: PublicKey, state: ReturnType<typeof d
     programId: CHANNEL_PROGRAM, data: Buffer.from([2]),
     keys: [meta(channel, true), meta(SYSVAR_INSTRUCTIONS_PUBKEY)],
   });
-  // Pay the merchant before sealing so the local validator's legacy SPL Token never sees a Batch CPI.
-  return proof ? [Ed25519Program.createInstructionWithPublicKey({
+  if (!proof) return [settleAndSeal, distribute];
+  const verify = Ed25519Program.createInstructionWithPublicKey({
     publicKey: signer.toBytes(), message: proof.bytes, signature: proof.signature,
-  }), settle, distribute, seal, distribute] : [seal, distribute];
+  });
+  if (closing) return [verify, settleAndSeal, distribute];
+  // Pay the merchant before sealing so the local validator's legacy SPL Token never sees a Batch CPI.
+  return [verify, settle, distribute, settleAndSeal, distribute];
 }
