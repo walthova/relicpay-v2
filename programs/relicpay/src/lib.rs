@@ -276,6 +276,31 @@ pub mod relicpay {
         instructions::agent_mandate::close_handler(ctx)
     }
 
+    pub fn open_agent_channel(
+        ctx: Context<OpenAgentChannel>,
+        amount: u64,
+        salt: u64,
+        open_slot: u64,
+    ) -> Result<()> {
+        instructions::agent_payment_channel::open(ctx, amount, salt, open_slot)
+    }
+
+    pub fn top_up_agent_channel(ctx: Context<TopUpAgentChannel>, amount: u64) -> Result<()> {
+        instructions::agent_payment_channel::top_up(ctx, amount)
+    }
+
+    pub fn release_agent_channel_tvl(ctx: Context<ReleaseAgentChannelTvl>) -> Result<()> {
+        instructions::agent_payment_channel::release_tvl(ctx)
+    }
+
+    pub fn request_agent_channel_close(ctx: Context<RequestAgentChannelClose>) -> Result<()> {
+        instructions::agent_payment_channel::request_close(ctx)
+    }
+
+    pub fn recover_agent_channel_refund(ctx: Context<RecoverAgentChannelRefund>) -> Result<()> {
+        instructions::agent_payment_channel::recover_refund(ctx)
+    }
+
     /// The agent opens a BNPL agreement for its owner, inside the mandate.
     pub fn agent_create_agreement(
         ctx: Context<AgentCreateAgreement>,
