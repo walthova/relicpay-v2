@@ -1961,6 +1961,7 @@
         },
         {
           "name": "provider",
+          "writable": true,
           "signer": true
         },
         {
@@ -1968,8 +1969,48 @@
           "writable": true
         },
         {
+          "name": "lender_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "lending_pool"
+              },
+              {
+                "kind": "account",
+                "path": "provider"
+              }
+            ]
+          }
+        },
+        {
           "name": "token_program",
           "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
@@ -5495,6 +5536,131 @@
           "type": "u64"
         }
       ]
+    },
+    {
+      "name": "withdraw_lending_pool",
+      "discriminator": [
+        123,
+        94,
+        60,
+        203,
+        82,
+        127,
+        229,
+        122
+      ],
+      "accounts": [
+        {
+          "name": "lending_pool",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lending_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "lending_pool"
+              }
+            ]
+          }
+        },
+        {
+          "name": "lender",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "lender_usdc",
+          "writable": true
+        },
+        {
+          "name": "lender_position",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  101,
+                  114,
+                  95,
+                  112,
+                  111,
+                  115,
+                  105,
+                  116,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "lending_pool"
+              },
+              {
+                "kind": "account",
+                "path": "lender"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
     }
   ],
   "accounts": [
@@ -5574,6 +5740,19 @@
         34,
         187,
         114
+      ]
+    },
+    {
+      "name": "LenderPosition",
+      "discriminator": [
+        165,
+        98,
+        244,
+        204,
+        209,
+        158,
+        88,
+        19
       ]
     },
     {
@@ -5930,6 +6109,19 @@
       ]
     },
     {
+      "name": "LendingPoolFunded",
+      "discriminator": [
+        141,
+        175,
+        130,
+        0,
+        100,
+        222,
+        181,
+        192
+      ]
+    },
+    {
       "name": "LendingPoolGuardsUpdated",
       "discriminator": [
         79,
@@ -5940,6 +6132,19 @@
         164,
         189,
         35
+      ]
+    },
+    {
+      "name": "LendingPoolWithdrawn",
+      "discriminator": [
+        8,
+        71,
+        216,
+        223,
+        101,
+        245,
+        111,
+        116
       ]
     },
     {
@@ -6330,6 +6535,21 @@
       "code": 6053,
       "name": "InvalidGuardianRotation",
       "msg": "Proposed guardian cannot be the current guardian or default address"
+    },
+    {
+      "code": 6054,
+      "name": "LenderDepositTooSmall",
+      "msg": "Deposit is too small to mint one lender share"
+    },
+    {
+      "code": 6055,
+      "name": "InsufficientLenderShares",
+      "msg": "Withdrawal exceeds the lender position's shares"
+    },
+    {
+      "code": 6056,
+      "name": "LendingPoolInsolvent",
+      "msg": "Lending-pool share accounting is inconsistent"
     }
   ],
   "types": [
@@ -7272,6 +7492,30 @@
       }
     },
     {
+      "name": "LenderPosition",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "type": "pubkey"
+          },
+          {
+            "name": "shares",
+            "type": "u64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
       "name": "LendingPool",
       "type": {
         "kind": "struct",
@@ -7329,6 +7573,21 @@
           {
             "name": "authority_epoch",
             "type": "u64"
+          },
+          {
+            "name": "total_shares",
+            "docs": [
+              "Outstanding lender shares. Share value is pro-rata over",
+              "`total_liquidity + active_principal` (bad debt excluded)."
+            ],
+            "type": "u64"
+          },
+          {
+            "name": "total_withdrawn",
+            "docs": [
+              "Cumulative tracked principal withdrawn by lenders."
+            ],
+            "type": "u64"
           }
         ]
       }
@@ -7380,6 +7639,38 @@
       }
     },
     {
+      "name": "LendingPoolFunded",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lending_pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "shares_minted",
+            "type": "u64"
+          },
+          {
+            "name": "total_shares",
+            "type": "u64"
+          },
+          {
+            "name": "total_liquidity",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
       "name": "LendingPoolGuardsUpdated",
       "type": {
         "kind": "struct",
@@ -7402,6 +7693,38 @@
           },
           {
             "name": "min_draw_slot_gap",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "LendingPoolWithdrawn",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "lending_pool",
+            "type": "pubkey"
+          },
+          {
+            "name": "lender",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "shares_burned",
+            "type": "u64"
+          },
+          {
+            "name": "total_shares",
+            "type": "u64"
+          },
+          {
+            "name": "total_liquidity",
             "type": "u64"
           }
         ]

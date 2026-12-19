@@ -298,7 +298,13 @@ describe("lending-pool security guards and authority rotation", () => {
       .rpc();
     await local.program.methods
       .fundLendingPool(usdc(1_000))
-      .accounts({ lendingPool, lendingVault, provider: payer.publicKey, providerUsdc })
+      .accounts({
+        lendingPool,
+        lendingVault,
+        provider: payer.publicKey,
+        providerUsdc,
+        lenderPosition: pda("lender_position", lendingPool.toBuffer(), payer.publicKey.toBuffer()),
+      })
       .rpc();
   });
 

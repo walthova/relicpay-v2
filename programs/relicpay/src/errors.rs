@@ -118,4 +118,10 @@ pub enum RelicPayError {
     GuardianCannotUnpause,
     #[msg("Proposed guardian cannot be the current guardian or default address")]
     InvalidGuardianRotation,
+    #[msg("Deposit is too small to mint one lender share")]
+    LenderDepositTooSmall,
+    #[msg("Withdrawal exceeds the lender position's shares")]
+    InsufficientLenderShares,
+    #[msg("Lending-pool share accounting is inconsistent")]
+    LendingPoolInsolvent,
 }

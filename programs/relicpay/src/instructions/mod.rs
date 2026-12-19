@@ -37,6 +37,7 @@ pub mod unstake_usdc;
 pub mod update_credit_config;
 pub mod update_lending_pool_guards;
 pub mod update_pool_rate;
+pub mod withdraw_lending_pool;
 
 pub use accept_credit_authority::*;
 pub use accept_credit_guardian::*;
@@ -76,3 +77,4 @@ pub use unstake_usdc::*;
 pub use update_credit_config::*;
 pub use update_lending_pool_guards::*;
 pub use update_pool_rate::*;
+pub use withdraw_lending_pool::*;

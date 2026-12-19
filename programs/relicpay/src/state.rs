@@ -140,6 +140,20 @@ pub struct LendingPool {
     pub min_draw_slot_gap: u64,
     pub pending_authority: Option<Pubkey>,
     pub authority_epoch: u64,
+    /// Outstanding lender shares. Share value is pro-rata over
+    /// `total_liquidity + active_principal` (bad debt excluded).
+    pub total_shares: u64,
+    /// Cumulative tracked principal withdrawn by lenders.
+    pub total_withdrawn: u64,
+}
+
+#[account]
+#[derive(InitSpace)]
+pub struct LenderPosition {
+    pub pool: Pubkey,
+    pub lender: Pubkey,
+    pub shares: u64,
+    pub bump: u8,
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, PartialEq, Eq, InitSpace)]
@@ -270,7 +284,7 @@ pub struct AgentMandate {
     pub period_purchases: u16,          // purchases this period
     pub total_purchases: u32,           // lifetime purchase count (trust history)
     pub total_spent: u64,               // lifetime total_price committed
-    pub allowed_merchants: Vec<Pubkey>, // empty = any merchant
+    pub allowed_merchants: Vec<Pubkey>, // required merchant allowlist
     pub created_at: i64,
     pub bump: u8,
     pub owner_usdc: Pubkey, // token account bound to this mandate

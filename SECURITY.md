@@ -30,10 +30,12 @@ These are tracked deliberately and must be resolved before mainnet:
 | Governance keys | Authorities are single keys on localnet (`CreditConfig` and `LendingPool` support two-step authority rotation with `authority_epoch`). | Move upgrade and governance authority to a multisig (for example Squads) before mainnet and rotate keys via the two-step rotation flow. |
 | Demo app | `/api/claude` uses an in-memory, per-instance rate limiter. | Use a shared store (for example Upstash) if the demo gets real traffic. |
 
-## Credit line (localnet)
+## Credit line (testing deployments)
 
-The agent credit line is implemented for localnet and is unaudited. The lending vault pays the merchant at draw time; stake principal backs debt and stays in the separate stake vault unless seized. See `docs/CREDIT_PRIMITIVE.md` for limitations and state transitions.
+The agent credit line is implemented for localnet/devnet testing and is unaudited. The lending vault pays the merchant at draw time; stake principal backs debt and stays in the separate stake vault unless seized. See `docs/CREDIT_PRIMITIVE.md` for limitations and state transitions.
 
+- **Lender withdrawals are liquidity-limited.** Funders hold pro-rata pool shares and can withdraw only tracked liquid principal. Active draws can make redemptions temporarily illiquid. Share value counts active principal at face value because draws are overcollateralized in the same mint; principal written off as bad debt is excluded. Direct vault transfers do not mint shares or become withdrawable liquidity.
+- **Agent mandates fail closed on merchant scope.** Every mandate must name at least one approved merchant, and every agent purchase must match that allowlist.
 - **USDC depeg (no oracle):** Collateral and debt share the governance-configured mint. Governance can pause new credit draws, but this does not eliminate peg or liquidity risk.
 - **Collateral locked in Kamino during default:** Once staked collateral can be deployed to Kamino, a paused or illiquid reserve would abort an inline redeem CPI; default must freeze draws and unstaking first and settle seizure asynchronously.
 - **Agent key compromise within caps:** Only a mandate the owner has separately authorized with `authorize_agent_credit` can draw up to the minimum of its caps and available credit at approved merchants. Owner custody, tight caps, approval thresholds, and one-tap revoke bound exposure.
@@ -45,5 +47,5 @@ The agent credit line is implemented for localnet and is unaudited. The lending 
 
 ```bash
 cargo test --manifest-path programs/relicpay/Cargo.toml   # unit tests
-anchor test                                               # 66 integration tests on localnet
+anchor test                                               # 172 integration tests on localnet
 ```
