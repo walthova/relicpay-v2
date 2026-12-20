@@ -22,9 +22,8 @@
 //! the identical discriminator + account-ordering mechanics it will need
 //! against the real program later.
 //!
-//! Exchange rate is a fixed 1:1 (1 liquidity token in = 1 collateral token
-//! out) — real Kamino's rate floats with accrued interest. Irrelevant to
-//! what this mock proves (CPI plumbing + fallback), not modeled.
+//! Deposits mint one collateral unit per liquidity unit. Redemptions return
+//! the same amount by default, with an optional adjustment for local tests.
 
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Burn, MintTo, Token, TokenAccount, Transfer};
@@ -46,6 +45,7 @@ pub mod mock_kamino_lend {
         reserve.liquidity_supply = ctx.accounts.reserve_liquidity_supply.key();
         reserve.paused = paused;
         reserve.bump = ctx.bumps.reserve;
+        reserve.redemption_adjustment = 0;
         Ok(())
     }
 
@@ -54,6 +54,11 @@ pub mod mock_kamino_lend {
     /// instead of aborting the whole transaction.
     pub fn set_paused(ctx: Context<SetPaused>, paused: bool) -> Result<()> {
         ctx.accounts.reserve.paused = paused;
+        Ok(())
+    }
+
+    pub fn set_redemption_adjustment(ctx: Context<SetPaused>, adjustment: i64) -> Result<()> {
+        ctx.accounts.reserve.redemption_adjustment = adjustment;
         Ok(())
     }
 
@@ -103,13 +108,20 @@ pub mod mock_kamino_lend {
         Ok(())
     }
 
-    /// kTokens in, USDC out (1:1) — the redemption side of the deposit
-    /// above.
+    /// kTokens in, USDC out.
     pub fn redeem_reserve_collateral(
         ctx: Context<RedeemReserveCollateral>,
         collateral_amount: u64,
     ) -> Result<()> {
         require!(collateral_amount > 0, MockKaminoError::InvalidAmount);
+        let adjustment = ctx.accounts.reserve.redemption_adjustment;
+        let returned = if adjustment < 0 {
+            collateral_amount.saturating_sub(adjustment.unsigned_abs())
+        } else {
+            collateral_amount
+                .checked_add(adjustment as u64)
+                .ok_or(MockKaminoError::InvalidAmount)?
+        };
 
         token::burn(
             CpiContext::new(
@@ -139,7 +151,7 @@ pub mod mock_kamino_lend {
                 },
                 &[&seeds[..]],
             ),
-            collateral_amount,
+            returned,
         )?;
 
         Ok(())
@@ -154,6 +166,7 @@ pub struct Reserve {
     pub liquidity_supply: Pubkey,
     pub paused: bool,
     pub bump: u8,
+    pub redemption_adjustment: i64,
 }
 
 impl Reserve {

@@ -32,12 +32,12 @@ These are tracked deliberately and must be resolved before mainnet:
 
 ## Credit line (testing deployments)
 
-The agent credit line is implemented for localnet/devnet testing and is unaudited. The lending vault pays the merchant at draw time; stake principal backs debt and stays in the separate stake vault unless seized. See `docs/CREDIT_PRIMITIVE.md` for limitations and state transitions.
+The agent credit line is implemented for localnet/devnet testing and is unaudited. The lending vault pays the merchant at draw time. Stake principal backs debt and stays in the separate stake vault unless seized or deployed through the [mock collateral strategy](docs/design/COLLATERAL_DEPLOYMENT.md), which is localnet only. See `docs/CREDIT_PRIMITIVE.md` for limitations and state transitions.
 
 - **Lender withdrawals are liquidity-limited.** Funders hold pro-rata pool shares and can withdraw only tracked liquid principal. Active draws can make redemptions temporarily illiquid. Share value counts active principal at face value because draws are overcollateralized in the same mint; principal written off as bad debt is excluded. Direct vault transfers do not mint shares or become withdrawable liquidity.
 - **Agent mandates fail closed on merchant scope.** Every mandate must name at least one approved merchant, and every agent purchase must match that allowlist.
 - **USDC depeg (no oracle):** Collateral and debt share the governance-configured mint. Governance can pause new credit draws, but this does not eliminate peg or liquidity risk.
-- **Collateral locked in Kamino during default:** Once staked collateral can be deployed to Kamino, a paused or illiquid reserve would abort an inline redeem CPI; default must freeze draws and unstaking first and settle seizure asynchronously.
+- **Collateral deployed during default:** The mock strategy keeps a liquid floor against active debt. Default freezes the affected line first and settles from the stake vault without an inline redeem CPI. If the vault cannot cover the calculated seizure, settlement fails without a partial transfer and can be retried after recall.
 - **Agent key compromise within caps:** Only a mandate the owner has separately authorized with `authorize_agent_credit` can draw up to the minimum of its caps and available credit at approved merchants. Owner custody, tight caps, approval thresholds, and one-tap revoke bound exposure.
 - **Unstake vs. pending draw race:** An owner unstaking ahead of an agent draw must be serialized atomically by on-chain checks so neither transaction order can leave an under-collateralized debt.
 - **Rounding dust over many small draws:** Credit limits must round down and required collateral must round up in exact base units so repeated small draws cannot bypass LTV limits.

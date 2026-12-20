@@ -6,7 +6,7 @@ Relic Pay's goal is to put staked collateral to work in approved DeFi markets. A
 
 | Path | What it does | What it does not do |
 |---|---|---|
-| Stake pool | Records simulated rewards using a capped, authority-configurable demo rate. A full unstake pays only from vault USDC above total staked principal. Unfunded rewards remain recorded and can be requested later with `unstake_usdc(0)`. | It does not deploy staked USDC to DeFi. A direct USDC transfer to the vault funds demo rewards and does not count as principal. |
+| Stake pool | Records simulated rewards using a capped, authority-configurable demo rate. A full unstake pays only from vault USDC above total staked principal. Unfunded rewards remain recorded and can be requested later with `unstake_usdc(0)`. [Collateral deployment accounting](design/COLLATERAL_DEPLOYMENT.md) is localnet-only and uses a mock reserve. | No live yield or real-market deployment. A direct USDC transfer to the vault funds demo rewards and does not count as principal. |
 | BNPL escrow | Tracks simulated yield per agreement. The simulated `claim_yield` updates state and emits an event; it does not pay USDC. | It does not promise the buyer a return or automatically offset installments. |
 | Kamino escrow adapter | Deposit and reconciled exits have been tested against a local mock reserve. This work is separate from the stake pool. | Local mock results do not validate live returns or liquidity. |
 
