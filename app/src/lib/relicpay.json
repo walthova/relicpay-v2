@@ -145,6 +145,210 @@
       "args": []
     },
     {
+      "name": "accept_strategy_allocator",
+      "discriminator": [
+        108,
+        78,
+        190,
+        61,
+        103,
+        37,
+        66,
+        123
+      ],
+      "accounts": [
+        {
+          "name": "collateral_strategy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108,
+                  95,
+                  115,
+                  116,
+                  114,
+                  97,
+                  116,
+                  101,
+                  103,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "new_allocator",
+          "signer": true
+        },
+        {
+          "name": "credit_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lending_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "acknowledge_strategy_loss",
+      "discriminator": [
+        105,
+        72,
+        159,
+        56,
+        93,
+        160,
+        184,
+        193
+      ],
+      "accounts": [
+        {
+          "name": "collateral_strategy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108,
+                  95,
+                  115,
+                  116,
+                  114,
+                  97,
+                  116,
+                  101,
+                  103,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "collateral_strategy"
+          ]
+        },
+        {
+          "name": "stake_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  107,
+                  101,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "stake_pool"
+              }
+            ]
+          }
+        }
+      ],
+      "args": []
+    },
+    {
       "name": "agent_create_agreement",
       "docs": [
         "The agent opens a BNPL agreement for its owner, inside the mandate."
@@ -611,6 +815,63 @@
         {
           "name": "system_program",
           "address": "11111111111111111111111111111111"
+        },
+        {
+          "name": "collateral_strategy",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108,
+                  95,
+                  115,
+                  116,
+                  114,
+                  97,
+                  116,
+                  101,
+                  103,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "pool_vault",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  112,
+                  111,
+                  111,
+                  108,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "stake_pool"
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -1813,6 +2074,228 @@
       ]
     },
     {
+      "name": "deploy_collateral",
+      "discriminator": [
+        185,
+        252,
+        239,
+        247,
+        40,
+        126,
+        188,
+        34
+      ],
+      "accounts": [
+        {
+          "name": "position",
+          "accounts": [
+            {
+              "name": "collateral_strategy",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      99,
+                      111,
+                      108,
+                      108,
+                      97,
+                      116,
+                      101,
+                      114,
+                      97,
+                      108,
+                      95,
+                      115,
+                      116,
+                      114,
+                      97,
+                      116,
+                      101,
+                      103,
+                      121
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "stake_pool",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      115,
+                      116,
+                      97,
+                      107,
+                      101,
+                      95,
+                      112,
+                      111,
+                      111,
+                      108
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "pool_vault",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      112,
+                      111,
+                      111,
+                      108,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  },
+                  {
+                    "kind": "account",
+                    "path": "stake_pool"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "strategy_collateral_vault",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      115,
+                      116,
+                      114,
+                      97,
+                      116,
+                      101,
+                      103,
+                      121,
+                      95,
+                      99,
+                      111,
+                      108,
+                      108,
+                      97,
+                      116,
+                      101,
+                      114,
+                      97,
+                      108,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  },
+                  {
+                    "kind": "account",
+                    "path": "collateral_strategy"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "approved_reserve",
+              "writable": true
+            },
+            {
+              "name": "reserve_liquidity_supply",
+              "writable": true
+            },
+            {
+              "name": "reserve_collateral_mint",
+              "writable": true
+            },
+            {
+              "name": "mock_kamino_program",
+              "address": "7EJPUsw32Bkr5T1udjW6sZer4CTFZXSxmoD75RghhEr8"
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
+        },
+        {
+          "name": "allocator",
+          "signer": true
+        },
+        {
+          "name": "credit_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lending_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "freeze_credit_default",
       "discriminator": [
         74,
@@ -2016,6 +2499,263 @@
       "args": [
         {
           "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "init_collateral_strategy",
+      "discriminator": [
+        223,
+        250,
+        248,
+        108,
+        20,
+        174,
+        226,
+        4
+      ],
+      "accounts": [
+        {
+          "name": "authority",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "credit_config"
+          ]
+        },
+        {
+          "name": "credit_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lending_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "stake_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  97,
+                  107,
+                  101,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "approved_reserve",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  114,
+                  101,
+                  115,
+                  101,
+                  114,
+                  118,
+                  101
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "stake_pool.usdc_mint",
+                "account": "StakePool"
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                92,
+                142,
+                85,
+                17,
+                78,
+                42,
+                104,
+                136,
+                199,
+                6,
+                248,
+                103,
+                205,
+                182,
+                163,
+                146,
+                13,
+                209,
+                93,
+                200,
+                197,
+                2,
+                107,
+                50,
+                250,
+                82,
+                220,
+                107,
+                191,
+                48,
+                168,
+                21
+              ]
+            }
+          }
+        },
+        {
+          "name": "reserve_liquidity_supply"
+        },
+        {
+          "name": "reserve_collateral_mint"
+        },
+        {
+          "name": "collateral_strategy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108,
+                  95,
+                  115,
+                  116,
+                  114,
+                  97,
+                  116,
+                  101,
+                  103,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "strategy_collateral_vault",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  116,
+                  114,
+                  97,
+                  116,
+                  101,
+                  103,
+                  121,
+                  95,
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108,
+                  95,
+                  118,
+                  97,
+                  117,
+                  108,
+                  116
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "collateral_strategy"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token_program",
+          "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "allocator",
+          "type": "pubkey"
+        },
+        {
+          "name": "max_deployed_bps",
+          "type": "u16"
+        },
+        {
+          "name": "min_liquid_buffer",
           "type": "u64"
         }
       ]
@@ -4230,6 +4970,315 @@
       ]
     },
     {
+      "name": "propose_strategy_allocator",
+      "discriminator": [
+        166,
+        145,
+        134,
+        45,
+        180,
+        214,
+        226,
+        175
+      ],
+      "accounts": [
+        {
+          "name": "collateral_strategy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108,
+                  95,
+                  115,
+                  116,
+                  114,
+                  97,
+                  116,
+                  101,
+                  103,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "collateral_strategy"
+          ]
+        },
+        {
+          "name": "credit_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lending_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "new_allocator",
+          "type": {
+            "option": "pubkey"
+          }
+        }
+      ]
+    },
+    {
+      "name": "recall_collateral",
+      "discriminator": [
+        213,
+        49,
+        229,
+        222,
+        213,
+        96,
+        245,
+        7
+      ],
+      "accounts": [
+        {
+          "name": "position",
+          "accounts": [
+            {
+              "name": "collateral_strategy",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      99,
+                      111,
+                      108,
+                      108,
+                      97,
+                      116,
+                      101,
+                      114,
+                      97,
+                      108,
+                      95,
+                      115,
+                      116,
+                      114,
+                      97,
+                      116,
+                      101,
+                      103,
+                      121
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "stake_pool",
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      115,
+                      116,
+                      97,
+                      107,
+                      101,
+                      95,
+                      112,
+                      111,
+                      111,
+                      108
+                    ]
+                  }
+                ]
+              }
+            },
+            {
+              "name": "pool_vault",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      112,
+                      111,
+                      111,
+                      108,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  },
+                  {
+                    "kind": "account",
+                    "path": "stake_pool"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "strategy_collateral_vault",
+              "writable": true,
+              "pda": {
+                "seeds": [
+                  {
+                    "kind": "const",
+                    "value": [
+                      115,
+                      116,
+                      114,
+                      97,
+                      116,
+                      101,
+                      103,
+                      121,
+                      95,
+                      99,
+                      111,
+                      108,
+                      108,
+                      97,
+                      116,
+                      101,
+                      114,
+                      97,
+                      108,
+                      95,
+                      118,
+                      97,
+                      117,
+                      108,
+                      116
+                    ]
+                  },
+                  {
+                    "kind": "account",
+                    "path": "collateral_strategy"
+                  }
+                ]
+              }
+            },
+            {
+              "name": "approved_reserve",
+              "writable": true
+            },
+            {
+              "name": "reserve_liquidity_supply",
+              "writable": true
+            },
+            {
+              "name": "reserve_collateral_mint",
+              "writable": true
+            },
+            {
+              "name": "mock_kamino_program",
+              "address": "7EJPUsw32Bkr5T1udjW6sZer4CTFZXSxmoD75RghhEr8"
+            },
+            {
+              "name": "token_program",
+              "address": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA"
+            }
+          ]
+        },
+        {
+          "name": "caller",
+          "signer": true
+        },
+        {
+          "name": "credit_config",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  114,
+                  101,
+                  100,
+                  105,
+                  116,
+                  95,
+                  99,
+                  111,
+                  110,
+                  102,
+                  105,
+                  103
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "amount",
+          "type": "u64"
+        }
+      ]
+    },
+    {
       "name": "recover_agent_channel_refund",
       "discriminator": [
         47,
@@ -6029,6 +7078,61 @@
               }
             ]
           }
+        },
+        {
+          "name": "collateral_strategy",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108,
+                  95,
+                  115,
+                  116,
+                  114,
+                  97,
+                  116,
+                  101,
+                  103,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "lending_pool",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  108,
+                  101,
+                  110,
+                  100,
+                  105,
+                  110,
+                  103,
+                  95,
+                  112,
+                  111,
+                  111,
+                  108
+                ]
+              }
+            ]
+          }
         }
       ],
       "args": [
@@ -6345,6 +7449,74 @@
       ]
     },
     {
+      "name": "update_strategy_limits",
+      "discriminator": [
+        30,
+        107,
+        53,
+        88,
+        20,
+        236,
+        77,
+        201
+      ],
+      "accounts": [
+        {
+          "name": "collateral_strategy",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  99,
+                  111,
+                  108,
+                  108,
+                  97,
+                  116,
+                  101,
+                  114,
+                  97,
+                  108,
+                  95,
+                  115,
+                  116,
+                  114,
+                  97,
+                  116,
+                  101,
+                  103,
+                  121
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "authority",
+          "signer": true,
+          "relations": [
+            "collateral_strategy"
+          ]
+        }
+      ],
+      "args": [
+        {
+          "name": "max_deployed_bps",
+          "type": "u16"
+        },
+        {
+          "name": "min_liquid_buffer",
+          "type": "u64"
+        },
+        {
+          "name": "deploy_paused",
+          "type": "bool"
+        }
+      ]
+    },
+    {
       "name": "withdraw_lending_pool",
       "discriminator": [
         123,
@@ -6508,6 +7680,19 @@
         37,
         16,
         195
+      ]
+    },
+    {
+      "name": "CollateralStrategy",
+      "discriminator": [
+        194,
+        54,
+        117,
+        44,
+        182,
+        250,
+        166,
+        97
       ]
     },
     {
@@ -7380,6 +8565,46 @@
       "code": 6058,
       "name": "LendingPoolInsolvent",
       "msg": "Lending-pool share accounting is inconsistent"
+    },
+    {
+      "code": 6059,
+      "name": "CollateralDeployedInsufficientLiquidity",
+      "msg": "The stake vault cannot cover the full transfer or required liquidity floor"
+    },
+    {
+      "code": 6060,
+      "name": "InvalidCollateralDeploymentCap",
+      "msg": "The deployment cap must be at most 10,000 bps"
+    },
+    {
+      "code": 6061,
+      "name": "CollateralDeploymentCapExceeded",
+      "msg": "Deployment would exceed the configured share of total stake"
+    },
+    {
+      "code": 6062,
+      "name": "CollateralDeploymentPaused",
+      "msg": "Collateral deployment is paused"
+    },
+    {
+      "code": 6063,
+      "name": "UnacknowledgedStrategyLoss",
+      "msg": "The strategy has an unacknowledged principal loss"
+    },
+    {
+      "code": 6064,
+      "name": "InvalidStrategyAllocator",
+      "msg": "The allocator must be distinct from all authorities and the guardian"
+    },
+    {
+      "code": 6065,
+      "name": "InvalidCollateralReserve",
+      "msg": "The strategy must use its approved mock reserve and custody accounts"
+    },
+    {
+      "code": 6066,
+      "name": "StrategyLossNotRestored",
+      "msg": "Restore stake principal and recall the remaining position before acknowledging loss"
     }
   ],
   "types": [
@@ -7841,6 +9066,64 @@
           {
             "name": "yield_source",
             "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "CollateralStrategy",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "authority",
+            "type": "pubkey"
+          },
+          {
+            "name": "allocator",
+            "type": "pubkey"
+          },
+          {
+            "name": "approved_reserve",
+            "type": "pubkey"
+          },
+          {
+            "name": "deployed_principal",
+            "type": "u64"
+          },
+          {
+            "name": "max_deployed_bps",
+            "type": "u16"
+          },
+          {
+            "name": "min_liquid_buffer",
+            "type": "u64"
+          },
+          {
+            "name": "unacknowledged_loss",
+            "type": "u64"
+          },
+          {
+            "name": "realized_rewards",
+            "type": "u64"
+          },
+          {
+            "name": "deploy_paused",
+            "type": "bool"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "pending_allocator",
+            "type": {
+              "option": "pubkey"
+            }
+          },
+          {
+            "name": "allocator_epoch",
+            "type": "u64"
           }
         ]
       }

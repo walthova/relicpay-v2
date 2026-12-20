@@ -5,6 +5,7 @@ use crate::constants::*;
 use crate::errors::RelicPayError;
 use crate::math::{calculate_yield, compute_tier};
 use crate::state::{CreditDraw, CreditDrawState, CreditLine, LendingPool, StakePool, UserStake};
+use crate::strategy::check_liquidity;
 
 pub fn settle_handler(ctx: Context<SettleCreditDefault>) -> Result<()> {
     let draw = &mut ctx.accounts.credit_draw;
@@ -23,6 +24,7 @@ pub fn settle_handler(ctx: Context<SettleCreditDefault>) -> Result<()> {
     let recovered = remaining.min(user_stake.staked_amount);
 
     if recovered > 0 {
+        check_liquidity(ctx.accounts.pool_vault.amount, recovered, 0, 0)?;
         let now = Clock::get()?.unix_timestamp;
         let elapsed = now
             .checked_sub(user_stake.last_update)

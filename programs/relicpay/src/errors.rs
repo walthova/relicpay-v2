@@ -128,4 +128,20 @@ pub enum RelicPayError {
     InsufficientLenderShares,
     #[msg("Lending-pool share accounting is inconsistent")]
     LendingPoolInsolvent,
+    #[msg("The stake vault cannot cover the full transfer or required liquidity floor")]
+    CollateralDeployedInsufficientLiquidity,
+    #[msg("The deployment cap must be at most 10,000 bps")]
+    InvalidCollateralDeploymentCap,
+    #[msg("Deployment would exceed the configured share of total stake")]
+    CollateralDeploymentCapExceeded,
+    #[msg("Collateral deployment is paused")]
+    CollateralDeploymentPaused,
+    #[msg("The strategy has an unacknowledged principal loss")]
+    UnacknowledgedStrategyLoss,
+    #[msg("The allocator must be distinct from all authorities and the guardian")]
+    InvalidStrategyAllocator,
+    #[msg("The strategy must use its approved mock reserve and custody accounts")]
+    InvalidCollateralReserve,
+    #[msg("Restore stake principal and recall the remaining position before acknowledging loss")]
+    StrategyLossNotRestored,
 }

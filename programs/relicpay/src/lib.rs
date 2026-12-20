@@ -7,6 +7,7 @@ pub mod events;
 pub mod instructions;
 pub mod math;
 pub mod state;
+mod strategy;
 
 use instructions::*;
 
@@ -321,6 +322,60 @@ pub mod relicpay {
 
     pub fn init_credit_config(ctx: Context<InitCreditConfig>) -> Result<()> {
         instructions::init_credit_config::init_credit_config_handler(ctx)
+    }
+
+    pub fn init_collateral_strategy(
+        ctx: Context<InitCollateralStrategy>,
+        allocator: Pubkey,
+        max_deployed_bps: u16,
+        min_liquid_buffer: u64,
+    ) -> Result<()> {
+        instructions::init_collateral_strategy::init_collateral_strategy_handler(
+            ctx,
+            allocator,
+            max_deployed_bps,
+            min_liquid_buffer,
+        )
+    }
+
+    pub fn deploy_collateral(ctx: Context<DeployCollateral>, amount: u64) -> Result<()> {
+        instructions::deploy_collateral::deploy_collateral_handler(ctx, amount)
+    }
+
+    pub fn recall_collateral(ctx: Context<RecallCollateral>, amount: u64) -> Result<()> {
+        instructions::recall_collateral::recall_collateral_handler(ctx, amount)
+    }
+
+    pub fn acknowledge_strategy_loss(ctx: Context<AcknowledgeStrategyLoss>) -> Result<()> {
+        instructions::acknowledge_strategy_loss::acknowledge_strategy_loss_handler(ctx)
+    }
+
+    pub fn update_strategy_limits(
+        ctx: Context<UpdateStrategyLimits>,
+        max_deployed_bps: u16,
+        min_liquid_buffer: u64,
+        deploy_paused: bool,
+    ) -> Result<()> {
+        instructions::update_strategy_limits::update_strategy_limits_handler(
+            ctx,
+            max_deployed_bps,
+            min_liquid_buffer,
+            deploy_paused,
+        )
+    }
+
+    pub fn propose_strategy_allocator(
+        ctx: Context<ProposeStrategyAllocator>,
+        new_allocator: Option<Pubkey>,
+    ) -> Result<()> {
+        instructions::propose_strategy_allocator::propose_strategy_allocator_handler(
+            ctx,
+            new_allocator,
+        )
+    }
+
+    pub fn accept_strategy_allocator(ctx: Context<AcceptStrategyAllocator>) -> Result<()> {
+        instructions::accept_strategy_allocator::accept_strategy_allocator_handler(ctx)
     }
 
     pub fn update_credit_config(
