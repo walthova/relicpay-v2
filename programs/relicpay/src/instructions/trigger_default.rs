@@ -68,12 +68,9 @@ pub fn handler(ctx: Context<TriggerDefault>) -> Result<()> {
             escrow_balance,
         )?;
     }
+    // Only installment principal was added to TVL; recovery also drains any surplus.
+    apply_tvl_decrease(&config_info, ctx.program_id, agreement.escrow_deposited)?;
     agreement.escrow_deposited = 0;
-
-    // v2.1: the recovered escrow balance is leaving escrow for good — shrink
-    // protocol-wide TVL to match. Saturating/no-op if the config PDA isn't
-    // initialized.
-    apply_tvl_decrease(&config_info, ctx.program_id, escrow_balance)?;
 
     emit!(AgreementDefaulted {
         agreement: agreement.key(),

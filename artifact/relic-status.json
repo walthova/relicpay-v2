@@ -10,7 +10,7 @@
   },
   "build": {
     "headline": "Lenders can withdraw liquid principal pro-rata; agent mandates can also fund metered inference channels",
-    "anchor_tests": "186/186",
+    "anchor_tests": "190/190",
     "cargo_tests": "40/40",
     "body": "Credit-backed draws pay merchants upfront from the lending pool. Lender positions track pro-rata shares and withdrawals are liquidity-limited; written-off principal is excluded from share value. Agent mandates now fail closed without approved merchants and can fund metered inference channels within shared caps. Modular Anchor v2 program with emergency pause and deposit caps.",
     "state": "devnet live; latest features localnet only",

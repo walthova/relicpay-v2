@@ -29,7 +29,7 @@ import { rejects } from "node:assert/strict";
 import appIdl from "../app/src/lib/relicpay.json";
 import { getAgreementStatus } from "../packages/checkout/src";
 import { spawn } from "node:child_process";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -76,11 +76,12 @@ describe("relicpay v2 features", () => {
     productId: string,
     totalPrice: BN,
     count: number,
-    intervalSeconds: BN
+    intervalSeconds: BN,
+    target = program
   ) {
     const agreement = agreementPDA(productId);
     const escrow = escrowPDA(agreement);
-    await program.methods
+    await target.methods
       .createAgreement(totalPrice, count, intervalSeconds, productId, MERCHANT_NAME)
       .accounts({
         agreement,
@@ -890,6 +891,37 @@ describe("relicpay v2 features", () => {
         escrowBefore.toString(),
         "current_tvl must shrink by the entire escrowed balance on cancellation"
       );
+    });
+
+    it("does not free other agreements' TVL headroom when cancelling escrow with a surplus", async () => {
+      const config = configPDA();
+      await createAgreement("v2-tvl-still-active", new BN(20_000_000), 2, new BN(1));
+      const { currentTvl: remainingTvl } = await program.account.protocolConfig.fetch(config);
+      const { agreement, escrow } = await createAgreement(
+        "v2-tvl-cancel-surplus", new BN(20_000_000), 2, new BN(1)
+      );
+      await transfer(provider.connection, buyer, buyerUsdc, escrow, buyer, 5_000_000);
+      const { currentTvl, tvlCap, maxAgreementDeposit } = await program.account.protocolConfig.fetch(config);
+      const setCap = (cap: BN) => program.methods.updateRiskLimits(maxAgreementDeposit, cap)
+        .accounts({ config, authority: govAuthority.publicKey }).signers([govAuthority]).rpc();
+      assert.equal(currentTvl.sub(remainingTvl).toString(), "10000000");
+      await setCap(currentTvl);
+
+      try {
+        await program.methods.cancelAgreement()
+          .accounts({ agreement, buyer: buyer.publicKey, buyerUsdc, escrowUsdc: escrow, merchantUsdc, tokenProgram: TOKEN_PROGRAM_ID })
+          .signers([buyer]).rpc();
+        assert.equal((await getAccount(provider.connection, escrow)).amount.toString(), "0");
+        await rejects(
+          createAgreement("v2-tvl-surplus-headroom", new BN(24_000_000), 2, new BN(1)),
+          /TvlCapExceeded/,
+          "cancellation must not make the surplus available as TVL headroom"
+        );
+        const after = await program.account.protocolConfig.fetch(config);
+        assert.equal(after.currentTvl.toString(), remainingTvl.toString());
+      } finally {
+        await setCap(tvlCap);
+      }
     });
   });
 
@@ -2181,6 +2213,150 @@ describe("relicpay v2 features", () => {
         before.currentTvl.toString(),
         "reconciled cancel must release exactly what the Kamino create added"
       );
+    });
+
+    const addEscrowSurplus = (escrow: PublicKey) =>
+      transfer(provider.connection, buyer, buyerUsdc, escrow, buyer, 5_000_000);
+
+    async function expectSurplusExitToPreserveHeadroom(
+      target: Program<any>,
+      escrow: PublicKey,
+      product: string,
+      principal: number,
+      exit: () => Promise<unknown>
+    ) {
+      const config = riskConfigPDA();
+      const { currentTvl, tvlCap, maxAgreementDeposit } = await target.account.protocolConfig.fetch(config);
+      const setCap = (cap: BN) => target.methods.updateRiskLimits(maxAgreementDeposit, cap)
+        .accounts({ config, authority: protocolGovAuthority.publicKey }).signers([protocolGovAuthority]).rpc();
+      await setCap(currentTvl);
+      try {
+        await exit();
+        assert.equal((await getAccount(target.provider.connection, escrow)).amount, 0n);
+        await rejects(
+          createAgreement(product, new BN((principal + 2_000_000) * 2), 2, new BN(1), target),
+          /TvlCapExceeded/,
+          "the surplus must not become available as TVL headroom"
+        );
+        const after = await target.account.protocolConfig.fetch(config);
+        assert.equal(currentTvl.sub(after.currentTvl).toString(), String(principal));
+      } finally {
+        await setCap(tvlCap);
+      }
+    }
+
+    it("preserves other agreements' TVL headroom on reconciled cancellation with surplus", async () => {
+      const { agreement, escrow } = await createKamino("v2-tvl-recon-cancel");
+      await addEscrowSurplus(escrow);
+      await expectSurplusExitToPreserveHeadroom(program, escrow, "v2-tvl-recon-cancel-next", 20_000_000, () =>
+        program.methods.cancelAgreementReconciled().accounts({
+          agreement, buyer: buyer.publicKey, buyerUsdc, escrowUsdc: escrow, merchantUsdc,
+          ...approvedAccounts(), escrowKaminoCollateral: escrowCollateralPDA(agreement),
+          systemProgram: SystemProgram.programId, rent: SYSVAR_RENT_PUBKEY,
+        }).signers([buyer]).rpc()
+      );
+    });
+
+    describe("TVL on default after grace", () => {
+      let plain: { agreement: PublicKey; escrow: PublicKey };
+      let reconciled: typeof plain;
+      let local: Program<any>;
+      let root: string;
+      let validator: ReturnType<typeof spawn>;
+      let closed: Promise<void>;
+      const connection = new Connection("http://127.0.0.1:27999", "confirmed");
+
+      before(async () => {
+        plain = await createAgreement("v2-tvl-default", new BN(40_000_000), 2, new BN(1));
+        reconciled = await createKamino("v2-tvl-recon-default");
+        await addEscrowSurplus(plain.escrow);
+        await addEscrowSurplus(reconciled.escrow);
+        const aged = [plain.agreement, reconciled.agreement];
+        const keys = [...aged, plain.escrow, reconciled.escrow, escrowCollateralPDA(reconciled.agreement),
+          buyerUsdc, merchantUsdc, usdcMint, riskConfigPDA(), probeConfigPDA(), reservePDA,
+          reserveLiquiditySupply, collateralMint];
+        const accounts = await provider.connection.getMultipleAccountsInfo(keys);
+        root = await mkdtemp(join(tmpdir(), "relicpay-default-tvl-"));
+        const fixtureDir = join(root, "accounts");
+        await mkdir(fixtureDir);
+        // Replay genuine escrow and reserve state, changing only the agreement start times.
+        const now = (await provider.connection.getBlockTime(await provider.connection.getSlot()))!;
+        for (const [i, key] of keys.entries()) {
+          const account = accounts[i];
+          if (!account) throw new Error(`Missing default fixture account ${key}`);
+          const data = Buffer.from(account.data);
+          if (aged.some(agreement => agreement.equals(key))) {
+            const value = program.coder.accounts.decode("bnplAgreement", data);
+            const encoded = await program.coder.accounts.encode("bnplAgreement", {
+              ...value, startTime: new BN(now - 8 * 24 * 60 * 60),
+            });
+            encoded.copy(data);
+          }
+          await writeFile(join(fixtureDir, `${key}.json`), JSON.stringify({
+            pubkey: key.toBase58(),
+            account: { ...account, owner: account.owner.toBase58(), data: [data.toString("base64"), "base64"], rentEpoch: 0 },
+          }));
+        }
+        validator = spawn("solana-test-validator", [
+          "--ledger", join(root, "ledger"), "--account-dir", fixtureDir,
+          "--rpc-port", "27999", "--faucet-port", "27901", "--gossip-port", "27902",
+          "--dynamic-port-range", "28100-28150", "--mint", buyer.publicKey.toBase58(),
+          "--upgradeable-program", program.programId.toBase58(),
+          resolve(__dirname, "../target/deploy/relicpay.so"), buyer.publicKey.toBase58(),
+          "--upgradeable-program", mockKamino.programId.toBase58(),
+          resolve(__dirname, "../target/deploy/mock_kamino_lend.so"), buyer.publicKey.toBase58(),
+          "--quiet",
+        ], { stdio: ["ignore", "pipe", "pipe"] });
+        let diagnostics = "";
+        for (const stream of [validator.stdout!, validator.stderr!]) {
+          stream.setEncoding("utf8").on("data", chunk => { diagnostics = (diagnostics + chunk).slice(-4000); });
+        }
+        validator.on("error", error => { diagnostics += error.message; });
+        closed = new Promise<void>(done => validator.once("close", () => done()));
+        const readyBy = Date.now() + 20_000;
+        while (true) {
+          const loaded = await connection.getMultipleAccountsInfo([plain.agreement, program.programId, mockKamino.programId])
+            .catch(() => null);
+          if (loaded?.[0] && loaded[1]?.executable && loaded[2]?.executable && await connection.getSlot() > 1) break;
+          if (validator.exitCode !== null || Date.now() > readyBy) {
+            throw new Error(`Default TVL validator did not start: ${diagnostics}`);
+          }
+          await delay(200);
+        }
+        const localProvider = new anchor.AnchorProvider(connection, new anchor.Wallet(buyer), {
+          commitment: "confirmed", preflightCommitment: "confirmed",
+        });
+        local = new Program<any>(program.idl, localProvider);
+      });
+
+      after(async () => {
+        if (validator) {
+          connection._rpcWebSocket.setAutoReconnect(false);
+          connection._rpcWebSocket.close();
+          validator.kill();
+          await closed;
+        }
+        if (root) await rm(root, { recursive: true, force: true });
+      });
+
+      it("preserves other agreements' TVL headroom on plain default with surplus", async () => {
+        await expectSurplusExitToPreserveHeadroom(local, plain.escrow, "v2-tvl-default-next", 20_000_000, () =>
+          local.methods.triggerDefault().accounts({
+            agreement: plain.agreement, caller: buyer.publicKey, escrowUsdc: plain.escrow, merchantUsdc,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          }).rpc()
+        );
+      });
+
+      it("preserves other agreements' TVL headroom on reconciled default with surplus", async () => {
+        await expectSurplusExitToPreserveHeadroom(local, reconciled.escrow, "v2-tvl-recon-default-next", 20_000_000, () =>
+          local.methods.triggerDefaultReconciled().accounts({
+            agreement: reconciled.agreement, caller: buyer.publicKey, escrowUsdc: reconciled.escrow, merchantUsdc,
+            ...approvedAccounts(), escrowKaminoCollateral: escrowCollateralPDA(reconciled.agreement),
+            payer: buyer.publicKey, systemProgram: SystemProgram.programId, rent: SYSVAR_RENT_PUBKEY,
+          }).rpc()
+        );
+      });
     });
 
     it("cancel_agreement_reconciled redeems Kamino collateral and splits the fee/refund in a single transaction", async () => {
