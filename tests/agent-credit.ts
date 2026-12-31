@@ -284,6 +284,7 @@ describe("agent credit: upfront lending pool", () => {
     await mintTo(local.connection, payer, usdcMint, agentUsdc, payer, 10_000_000);
     await local.program.methods.initStakePool().accounts({
       stakePool, poolVault, usdcMint, authority: payer.publicKey,
+      upgradeAuthority: payer.publicKey, programData,
     }).rpc();
   }
 

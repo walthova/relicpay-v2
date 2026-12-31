@@ -159,7 +159,7 @@ Staked collateral may later be put to work in DeFi by a yield agent that is in d
 | `close_credit_draw` | Draw owner | Closes only `Repaid` or `Defaulted` draws, sends the account rent to the owner, and makes the product ID reusable. | Does not change credit line or pool balances. |
 | Unstake guard in `unstake_usdc` | `user` (owner) | Requires the canonical credit PDAs and checks active LTV, freeze status, and same-slot unstake guard (`min_unstake_slot`) if the owner has a line. | The new Anchor IDL auto-resolves the PDAs. Clients that hand-build the old account list must append read-only `credit_line` (`["credit_line", user]`) and `credit_config` (`["credit_config"]`) PDAs even when uninitialized. |
 
-Credit draws require the governance-configured mint to match the legacy stake pool's mint. Credit initialization does not change the legacy stake pool's first-caller initialization or migrate any accounts.
+Credit draws require the governance-configured mint to match the legacy stake pool's mint. `init_stake_pool` is gated on the program upgrade authority and a 6-decimal mint, matching `init_credit_config`. Credit initialization does not migrate any accounts.
 
 `create_agent_mandate` now initializes or advances the rent-exempt `mandate_generation` PDA (`["mandate_generation", mandate]`). The counter stays after the mandate is closed. Anchor resolves it automatically; hand-built create instructions must append it. Mandates created before generations were tracked can still use escrow and can still be revoked or closed, but must be recreated before they can opt into credit.
 

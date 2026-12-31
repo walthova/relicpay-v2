@@ -267,7 +267,10 @@ describe("lending-pool security guards and authority rotation", () => {
     await mintTo(local.connection, payer, usdcMint, providerUsdc, payer, 5_000_000_000);
     await local.program.methods
       .initStakePool()
-      .accounts({ stakePool, poolVault, usdcMint, authority: payer.publicKey })
+      .accounts({
+        stakePool, poolVault, usdcMint, authority: payer.publicKey,
+        upgradeAuthority: payer.publicKey, programData,
+      })
       .rpc();
     await local.program.methods
       .initCreditConfig()

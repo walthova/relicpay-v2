@@ -176,7 +176,10 @@ describe("mock-backed collateral deployment", () => {
     await mintTo(connection, payer, usdcMint, ownerUsdc, payer, 100n);
     await mintTo(connection, payer, usdcMint, otherUsdc, payer, 100n);
     await mintTo(connection, payer, usdcMint, providerUsdc, payer, 1_000n);
-    await program.methods.initStakePool().accountsPartial({ stakePool, poolVault, usdcMint, authority: payer.publicKey }).rpc();
+    await program.methods.initStakePool().accountsPartial({
+      stakePool, poolVault, usdcMint, authority: payer.publicKey,
+      upgradeAuthority: payer.publicKey, programData,
+    }).rpc();
     for (const [staker, userUsdc] of [[owner, ownerUsdc], [other, otherUsdc]] as const) {
       await program.methods.stakeUsdc(bn(100)).accountsPartial({ user: staker.publicKey, userUsdc })
         .signers([staker]).rpc();
