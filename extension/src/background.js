@@ -1,6 +1,7 @@
 // Relic Pay Service Worker
-// Reads user's stake tier from Solana devnet, caches discount percentage
-// No private keys stored — read-only via @solana/web3.js
+// Attempts to read a user's stake tier from the configured Solana RPC.
+// The v2 program is built and tested on localnet, not deployed, and not audited.
+// No private keys stored; read-only via @solana/web3.js
 
 import { Connection, PublicKey } from "https://cdn.jsdelivr.net/npm/@solana/web3.js@1.95/+esm";
 

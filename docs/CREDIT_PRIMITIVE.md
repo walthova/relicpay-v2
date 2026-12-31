@@ -1,6 +1,6 @@
 # Agent Credit Primitive: Technical Design
 
-**Status:** Option A is implemented for localnet. The program is unaudited and the credit line has not been deployed. A stake-pool yield adapter and yield agent are outside this implementation.
+**Status:** Option A is built and tested on localnet. The credit line is not deployed and not audited. A stake-pool yield adapter and yield agent are outside this implementation.
 
 ## Context and repo verification
 
