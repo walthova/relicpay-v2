@@ -1,6 +1,6 @@
 # Security
 
-Relic Pay v2 is **unaudited** and **not deployed to mainnet**. Do not send real funds to any deployment of this program.
+Relic Pay v2 is **unaudited** and **not deployed**. The v2 credit line, lender shares, collateral strategy, and agent features are built and tested on localnet. Do not send real funds to any deployment of this program.
 
 ## Reporting a vulnerability
 
@@ -29,9 +29,9 @@ These are tracked deliberately and must be resolved before mainnet:
 | Governance keys | Authorities are single keys on localnet (`CreditConfig` and `LendingPool` support two-step authority rotation with `authority_epoch`). | Move upgrade and governance authority to a multisig (for example Squads) before mainnet and rotate keys via the two-step rotation flow. |
 | Demo app | `/api/claude` uses an in-memory, per-instance rate limiter. | Use a shared store (for example Upstash) if the demo gets real traffic. |
 
-## Credit line (testing deployments)
+## Credit line (localnet)
 
-The agent credit line is implemented for localnet/devnet testing and is unaudited. The lending vault pays the merchant at draw time. Stake principal backs debt and stays in the separate stake vault unless seized or deployed through the [mock collateral strategy](docs/design/COLLATERAL_DEPLOYMENT.md), which is localnet only. See `docs/CREDIT_PRIMITIVE.md` for limitations and state transitions.
+The agent credit line is built and tested on localnet. It is not deployed and not audited. The lending vault pays the merchant at draw time. Stake principal backs debt and stays in the separate stake vault unless seized or deployed through the [mock collateral strategy](docs/design/COLLATERAL_DEPLOYMENT.md), which is localnet only. See `docs/CREDIT_PRIMITIVE.md` for limitations and state transitions.
 
 - **Lender withdrawals are liquidity-limited.** Funders hold pro-rata pool shares and can withdraw only tracked liquid principal. Active draws can make redemptions temporarily illiquid. Share value counts active principal at face value because draws are overcollateralized in the same mint; principal written off as bad debt is excluded. Direct vault transfers do not mint shares or become withdrawable liquidity.
 - **Agent mandates fail closed on merchant scope.** Every mandate must name at least one approved merchant, and every agent purchase must match that allowlist.
@@ -46,5 +46,5 @@ The agent credit line is implemented for localnet/devnet testing and is unaudite
 
 ```bash
 cargo test --manifest-path programs/relicpay/Cargo.toml   # unit tests
-anchor test                                               # 175 integration tests on localnet
+anchor test                                               # 197 integration tests on localnet
 ```

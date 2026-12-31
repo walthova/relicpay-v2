@@ -61,14 +61,15 @@ function DashboardContent() {
   return (
     <main className="main">
       <header className="header">
-        <p className="eyebrow">IBG pilot / Relic Pay v2 devnet demo</p>
+        <p className="eyebrow">IBG pilot / Relic Pay v2 demo, not deployed</p>
         <h1 className="logo">Relic Pay</h1>
         <p className="tagline">
           The only BNPL where your payment plan makes you money.
         </p>
         <p className="hero-copy">
           Split an IBG Collection purchase into installments while the USDC locked for repayment
-          is modeled as yield-bearing capital. Today's demo uses simulated devnet yield; Kamino
+          is modeled as yield-bearing capital. Today's demo uses simulated yield. The v2
+          program is built and tested on localnet, not deployed, and not audited. Kamino
           Lend CPI is the next step for real in-protocol yield.
         </p>
         <div className="hero-actions">
