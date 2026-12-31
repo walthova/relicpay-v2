@@ -10,7 +10,7 @@ The credit line adds a separate path alongside the existing escrow flow:
 - **Staking (`stake_usdc.rs`, `unstake_usdc.rs`)**: `StakePool` and `UserStake` hold raw USDC in `pool_vault` for credit collateral and browser-extension discount tiers. Simulated demo rewards are paid only from vault surplus. `StakePool` does not deploy funds to Kamino.
 - **Merchant settlement (`merchant_withdraw.rs`, `merchant_withdraw_reconciled.rs`)**: Merchants are paid `total_price` from `escrow_usdc` only after `agreement.state == AgreementState::Completed`.
 - **Kamino CPI (`docs/design/KAMINO_CPI_INTEGRATION.md`, `kamino_probe.rs`, `*_reconciled.rs`)**: Today Kamino CPI exists only for per-agreement `BnplAgreement` escrow, not `StakePool`. Any failed CPI aborts the entire Solana transaction (there is no try/catch across CPI).
-- **Web demo (`app/src/lib/creditDemo.ts`) & prototype (`walthova/relicpay-agents`)**: Both model an 80% LTV credit line (`500` USDC collateral -> `400` USDC credit limit, `180` USDC draw, three `60` USDC repayments) where a lending pool pays the merchant up front.
+- **Web demo (`app/src/lib/creditDemo.ts`) & prototype (`walthova/relicpay-agents`)**: Both model a credit line against staked USDC (`500` USDC collateral, `180` USDC draw, three `60` USDC repayments) where a lending pool pays the merchant up front.
 
 ### Module placement (`programs/relicpay/src/credit.rs`)
 
@@ -24,7 +24,7 @@ An owner's credit line is backed by their staked USDC collateral:
 
 - **Credit limit**:
   `credit_limit = floor(collateral * ltv_bps / 10_000)`
-  - `ltv_bps` is a governance-configurable protocol parameter with a hard maximum of `8_000` (80% LTV, `MAX_LTV_BPS`). Any value above `8_000` is rejected (`LtvTooHigh`).
+  - `ltv_bps` is a governance-configurable protocol parameter with a hard maximum of `8_000` (`MAX_LTV_BPS`). Any value above `8_000` is rejected (`LtvTooHigh`).
   - Integer division floors down so borrowing power never rounds up.
 - **Available credit**:
   `available = credit_limit.saturating_sub(outstanding_debt)`
@@ -46,7 +46,7 @@ An owner's credit line is backed by their staked USDC collateral:
 |---|---|---|
 | **When merchant is paid** | Immediately at agent draw time in USDC | After all installments are paid (`AgreementState::Completed`) |
 | **Funding source** | Separate `LendingPool` USDC vault | Per-agreement `escrow_usdc` funded by buyer installments |
-| **Role of staked collateral** | Backs the lending pool's upfront advance (`<= 80%` LTV); seizable on default | Holds no protocol credit advance; only signals commitment unless repurposed |
+| **Role of staked collateral** | Backs the lending pool's upfront advance within the governance-set LTV; seizable on default | Holds no protocol credit advance; only signals commitment unless repurposed |
 | **Matches demo & product brief** | Yes: matches PR #14 (`app/src/lib/creditDemo.ts`), `RELICPAY_V2.md`, and `walthova/relicpay-agents` | No: behaves like layaway / delayed settlement rather than Buy Now, Pay Later |
 | **Capital & liquidity requirement** | Requires funded `LendingPool` liquidity and utilization/solvency tracking | No external pool liquidity needed |
 | **Default recovery** | Seize owner's staked collateral to reimburse the lending pool (merchant already paid) | Existing `trigger_default*` sends accumulated `escrow_usdc` to the merchant |

@@ -12,7 +12,7 @@ AI agents are becoming a major new class of buyers, and they pay with stablecoin
 
 ## Envisioned flow
 
-1. Owner stakes collateral and unlocks a credit line (80% LTV against staked USDC).
+1. Owner stakes collateral and unlocks a credit line against staked USDC.
 2. Owner grants their agent a spending permission: cap, approved merchants, time window.
 3. Agent buys through an agent payment rail such as x402.
 4. RelicPay pays the merchant up front in USDC and opens a repayment plan for the owner.
@@ -35,7 +35,7 @@ Be exact about this in every pitch. The investor brief lists some items as "alre
 | Brief claim | Reality in this repo |
 |---|---|
 | Self-custody credit wallet on Solana, USDC first | Partial. Buyer funds sit in a PDA-owned escrow; there is no wallet product. |
-| Collateralized credit line, up to 80% LTV against staked USDC | Built and tested on localnet. Not deployed and not audited. Staked USDC backs one credit line per owner; governance sets the active LTV. |
+| Collateralized credit line against staked USDC | Built and tested on localnet. Not deployed and not audited. Staked USDC backs one credit line per owner; governance sets the active LTV. |
 | Sellers paid up front in USDC | Built and tested on localnet. Not deployed and not audited. Walter chose Option A: the separate lending vault pays the merchant at draw time. The no-credit escrow path still pays at agreement completion. |
 | Collateral earns yield during repayment | Escrow yield exists (simulated, plus a Kamino adapter). |
 | Bounded agent permissions, one-tap revoke | **Added 2026-11-08** as `AgentMandate` (`instructions/agent_mandate.rs`): per-purchase cap, period cap, purchases per period, approved merchants, expiry, owner co-sign above a threshold, one-tap revoke. On GitHub (e33f3a1). |
