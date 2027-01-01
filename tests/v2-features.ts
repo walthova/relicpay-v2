@@ -3013,7 +3013,10 @@ describe("stake pool rewards", () => {
       "--gossip-port", "28902",
       "--dynamic-port-range", "29100-29150",
       "--mint", a.publicKey.toBase58(),
-      "--bpf-program", programId.toBase58(), resolve(__dirname, "../target/deploy/relicpay.so"),
+      // Upgradeable load so ProgramData exists: init_stake_pool is gated on
+      // the program upgrade authority, same as the other singleton inits.
+      "--upgradeable-program", programId.toBase58(),
+      resolve(__dirname, "../target/deploy/relicpay.so"), a.publicKey.toBase58(),
       "--quiet",
     ], { stdio: ["ignore", "pipe", "pipe"] });
     let diagnostics = "";
@@ -3069,6 +3072,7 @@ describe("stake pool rewards", () => {
       const accountsB = accountsFor(b, bUsdc);
       await local.methods.initStakePool().accounts({
         stakePool, poolVault, authority: a.publicKey, usdcMint: mint,
+        upgradeAuthority: a.publicKey,
         tokenProgram: TOKEN_PROGRAM_ID, systemProgram: SystemProgram.programId, rent: SYSVAR_RENT_PUBKEY,
       }).rpc();
       const demoRate = 1_000;
