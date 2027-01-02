@@ -35,6 +35,8 @@ The agent credit line is built and tested on localnet. It is not deployed and no
 
 - **Lender withdrawals are liquidity-limited.** Funders hold pro-rata pool shares and can withdraw only tracked liquid principal. Active draws can make redemptions temporarily illiquid. Share value counts active principal at face value because draws are overcollateralized in the same mint; principal written off as bad debt is excluded. Direct vault transfers do not mint shares or become withdrawable liquidity.
 - **Agent mandates fail closed on merchant scope.** Every mandate must name at least one approved merchant, and every agent purchase must match that allowlist.
+- **The merchant allowlist only limits who receives funds.** Allowlisting a merchant that issues prepaid cards, gift cards, or bank payouts effectively lets the agent spend anywhere up to its caps, so owners should treat such merchants as unrestricted spending.
+- **Period caps use a rolling window.** `period_cap` and `max_purchases_per_period` apply to every interval of `period_seconds`. A commitment counts until that many seconds have elapsed since it was recorded, so spending the cap at the end of a window cannot reopen a second full cap at the next boundary.
 - **USDC depeg (no oracle):** Collateral and debt share the governance-configured mint. Governance can pause new credit draws, but this does not eliminate peg or liquidity risk.
 - **Collateral deployed during default:** The mock strategy keeps a liquid floor against active debt. Default freezes the affected line first and settles from the stake vault without an inline redeem CPI. If the vault cannot cover the calculated seizure, settlement fails without a partial transfer and can be retried after recall.
 - **Agent key compromise within caps:** Only a mandate the owner has separately authorized with `authorize_agent_credit` can draw up to the minimum of its caps and available credit at approved merchants. Owner custody, tight caps, approval thresholds, and one-tap revoke bound exposure.
@@ -46,5 +48,5 @@ The agent credit line is built and tested on localnet. It is not deployed and no
 
 ```bash
 cargo test --manifest-path programs/relicpay/Cargo.toml   # unit tests
-anchor test                                               # 197 integration tests on localnet
+anchor test                                               # 200 integration tests on localnet
 ```

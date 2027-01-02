@@ -31,7 +31,7 @@ An owner's credit line is backed by their staked USDC collateral:
   - Saturates at `0` if `outstanding_debt > credit_limit` (for example, if governance lowers `ltv_bps` while debt is open).
 - **Dual gate on every credit-backed agent draw**:
   An agent draw is allowed **only** if it passes **both**:
-  1. All existing `AgentMandate` checks (`!revoked`, not expired, merchant on the required `allowed_merchants` allowlist, `total_price <= per_purchase_cap`, `period_spent + total_price <= period_cap`, `period_purchases < max_purchases_per_period`, and owner co-sign when `approval_threshold > 0 && total_price > approval_threshold`).
+  1. All existing `AgentMandate` checks (`!revoked`, not expired, merchant on the required `allowed_merchants` allowlist, `total_price <= per_purchase_cap`, rolling-window `period_spent + total_price <= period_cap`, rolling-window `period_purchases < max_purchases_per_period`, and owner co-sign when `approval_threshold > 0 && total_price > approval_threshold`).
   2. Available credit check (`check_draw(amount, collateral, ltv_bps, outstanding_debt)`), ensuring `amount > 0` and `outstanding_debt + amount <= credit_limit`.
 - **No-credit fallback**:
   The existing `agent_create_agreement` instruction (SPL delegate spending from `owner_usdc` into escrow) remains unchanged for owners who do not use a credit line.
