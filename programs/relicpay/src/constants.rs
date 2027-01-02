@@ -57,5 +57,10 @@ pub const TIER_4_MIN: u64 = 500_000_000; // $500 → 3.0% off
 /// Every mandate must name at least one approved merchant.
 pub const MAX_MANDATE_MERCHANTS: usize = 8;
 
+/// Agent BNPL: most in-window commitments a mandate stores for the rolling
+/// period cap. `max_purchases_per_period` cannot exceed this, so the log
+/// always has room for every purchase the count cap still allows.
+pub const MAX_MANDATE_WINDOW_PURCHASES: usize = 64;
+
 /// Hard protocol ceiling on agent credit-line loan-to-value (80% = 8,000 bps).
 pub const MAX_LTV_BPS: u16 = 8_000;

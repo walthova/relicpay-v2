@@ -276,6 +276,13 @@ impl KaminoConfig {
     pub const SIZE: usize = 8 + 32 + 1 + 32 + 32 + 32 + 32 + 32 + 32 + 1 + 32; // +32 reserved
 }
 
+/// One agent commitment still inside the mandate's rolling spending window.
+#[derive(AnchorSerialize, AnchorDeserialize, Clone, Copy, Default)]
+pub struct MandateCommitment {
+    pub timestamp: i64,
+    pub amount: u64,
+}
+
 /// Agent BNPL: what an owner lets one AI agent buy on their behalf.
 ///
 /// PDA seeds: ["agent_mandate", owner, agent]. The owner keeps custody: USDC
@@ -289,22 +296,24 @@ pub struct AgentMandate {
     pub owner: Pubkey,                  // wallet whose credit the agent spends
     pub agent: Pubkey,                  // agent signing key
     pub per_purchase_cap: u64,          // max total_price of one agent purchase
-    pub period_cap: u64,                // max total_price committed per period
-    pub period_seconds: i64,            // length of a spending period
-    pub max_purchases_per_period: u16,  // purchase-frequency limit
+    pub period_cap: u64,                // max total_price committed in any rolling window
+    pub period_seconds: i64,            // length of the rolling spending window
+    pub max_purchases_per_period: u16,  // purchase-frequency limit over the same window
     pub approval_threshold: u64,        // above this the owner must co-sign, 0 = never
     pub expires_at: i64,                // unix time the mandate lapses, 0 = no expiry
     pub delegated_allowance: u64,       // SPL allowance granted to this PDA
-    pub revoked: bool,                  // one-tap kill switch, terminal
-    pub period_start: i64,              // start of the current period
-    pub period_spent: u64,              // total_price committed this period
-    pub period_purchases: u16,          // purchases this period
+    pub revoked: bool,                  // owner kill switch, terminal
+    pub period_start: i64,              // timestamp of the oldest in-window commitment
+    pub period_spent: u64,              // total_price committed inside the rolling window
+    pub period_purchases: u16,          // purchases inside the rolling window
     pub total_purchases: u32,           // lifetime purchase count (trust history)
     pub total_spent: u64,               // lifetime total_price committed
     pub allowed_merchants: Vec<Pubkey>, // required merchant allowlist
     pub created_at: i64,
     pub bump: u8,
     pub owner_usdc: Pubkey, // token account bound to this mandate
+    // Heap-backed so the log does not sit on the 4 KiB SBF stack.
+    pub window: Vec<MandateCommitment>,
 }
 
 impl AgentMandate {
@@ -312,10 +321,11 @@ impl AgentMandate {
         + 32 + 32                      // owner, agent
         + 8 + 8 + 8 + 2 + 8 + 8 + 8    // limits
         + 1                            // revoked
-        + 8 + 8 + 2                    // current period
+        + 8 + 8 + 2                    // rolling window totals
         + 4 + 8                        // lifetime counters
         + 4 + 32 * crate::constants::MAX_MANDATE_MERCHANTS
         + 8 + 1 + 32                   // created_at, bump, owner_usdc
+        + 4 + 16 * crate::constants::MAX_MANDATE_WINDOW_PURCHASES
         + 32; // reserved for future fields (agent identity / reputation)
 }
 

@@ -3,7 +3,8 @@
 //!
 //! ON-CHAIN SHAPE:
 //!   - `AgentMandate` PDA (seeds: "agent_mandate" + owner + agent) records
-//!     the limits and the running spend for the current period.
+//!     the limits and a bounded log of commitments still inside the rolling
+//!     spending window.
 //!   - The owner's USDC account delegates a bounded SPL allowance to the
 //!     mandate PDA. Funds never leave the owner's wallet until the agent
 //!     actually buys. Revoke accepts any owner token account and clears its
@@ -13,9 +14,12 @@
 //!     work unchanged and stay in the owner's hands.
 //!
 //! LIMITS ENFORCED ON EVERY AGENT PURCHASE:
-//!   per-purchase cap, per-period cap (on the full `total_price` the owner is
-//!   committing to, not just the first installment), purchases per period,
-//!   approved merchants, expiry, and an owner co-sign above a threshold.
+//!   per-purchase cap, rolling period cap (on the full `total_price` the owner
+//!   is committing to, not just the first installment), purchases per rolling
+//!   window, approved merchants, expiry, and an owner co-sign above a threshold.
+//!   A commitment counts until `period_seconds` have elapsed since it was
+//!   recorded, so spending the cap at the end of a window cannot reopen a
+//!   second full cap at the next boundary.
 //!
 //! Each mandate is permanently bound to one owner USDC account. An SPL token
 //! account has a single delegate, so a second mandate on the same account
@@ -32,7 +36,7 @@ use crate::events::{AgentMandateRevoked, AgentMandateSet, AgentPurchase};
 use crate::instructions::create_agreement::{
     finish_agreement, init_agreement, AgreementParams, ProductIdSeed,
 };
-use crate::state::{AgentMandate, BnplAgreement, MandateGeneration};
+use crate::state::{AgentMandate, BnplAgreement, MandateCommitment, MandateGeneration};
 
 /// Owner-chosen limits, shared by create and update.
 #[derive(AnchorSerialize, AnchorDeserialize, Clone)]
@@ -53,6 +57,7 @@ fn validate(limits: &MandateLimits, now: i64) -> Result<()> {
             && limits.period_cap >= limits.per_purchase_cap
             && limits.period_seconds > 0
             && limits.max_purchases_per_period > 0
+            && (limits.max_purchases_per_period as usize) <= MAX_MANDATE_WINDOW_PURCHASES
             && limits.delegated_allowance > 0
             && !limits.allowed_merchants.is_empty()
             && limits.allowed_merchants.len() <= MAX_MANDATE_MERCHANTS
@@ -129,6 +134,7 @@ pub fn create_handler(ctx: Context<CreateAgentMandate>, limits: MandateLimits) -
     mandate.created_at = now;
     mandate.bump = ctx.bumps.mandate;
     mandate.owner_usdc = ctx.accounts.owner_usdc.key();
+    mandate.window = Vec::new();
 
     approve_and_emit(
         &ctx.accounts.mandate,
@@ -313,16 +319,7 @@ pub(super) fn record_purchase(
         RelicPayError::OwnerApprovalRequired
     );
 
-    // Roll into a new period once the current one has elapsed.
-    let period_end = mandate
-        .period_start
-        .checked_add(mandate.period_seconds)
-        .ok_or(RelicPayError::MathOverflow)?;
-    if now >= period_end {
-        mandate.period_start = now;
-        mandate.period_spent = 0;
-        mandate.period_purchases = 0;
-    }
+    prune_window(mandate, now)?;
 
     let period_spent = mandate
         .period_spent
@@ -336,9 +333,23 @@ pub(super) fn record_purchase(
         mandate.period_purchases < mandate.max_purchases_per_period,
         RelicPayError::AgentPurchaseLimitReached
     );
+    require!(
+        mandate.window.len() < MAX_MANDATE_WINDOW_PURCHASES,
+        RelicPayError::AgentPurchaseLimitReached
+    );
 
+    mandate.window.push(MandateCommitment {
+        timestamp: now,
+        amount: total_price,
+    });
     mandate.period_spent = period_spent;
-    mandate.period_purchases += 1;
+    mandate.period_purchases = mandate
+        .period_purchases
+        .checked_add(1)
+        .ok_or(RelicPayError::MathOverflow)?;
+    if mandate.period_purchases == 1 {
+        mandate.period_start = now;
+    }
     mandate.total_purchases = mandate
         .total_purchases
         .checked_add(1)
@@ -348,6 +359,111 @@ pub(super) fn record_purchase(
         .checked_add(total_price)
         .ok_or(RelicPayError::MathOverflow)?;
     Ok(())
+}
+
+/// Drop commitments whose age is at least `period_seconds`, then refresh the
+/// rolling totals. A purchase at time `t` counts while `now < t + period_seconds`.
+fn prune_window(mandate: &mut AgentMandate, now: i64) -> Result<()> {
+    let mut kept = Vec::with_capacity(mandate.window.len());
+    let mut spent = 0u64;
+    let mut purchases = 0u16;
+    require!(
+        mandate.window.len() <= MAX_MANDATE_WINDOW_PURCHASES,
+        RelicPayError::InvalidMandate
+    );
+
+    for commitment in mandate.window.iter().copied() {
+        let expires_at = commitment
+            .timestamp
+            .checked_add(mandate.period_seconds)
+            .ok_or(RelicPayError::MathOverflow)?;
+        if now < expires_at {
+            kept.push(commitment);
+            spent = spent
+                .checked_add(commitment.amount)
+                .ok_or(RelicPayError::MathOverflow)?;
+            purchases = purchases
+                .checked_add(1)
+                .ok_or(RelicPayError::MathOverflow)?;
+        }
+    }
+
+    mandate.period_start = kept.first().map(|c| c.timestamp).unwrap_or(now);
+    mandate.window = kept;
+    mandate.period_spent = spent;
+    mandate.period_purchases = purchases;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::state::AgentMandate;
+
+    fn blank_mandate(period_cap: u64, period_seconds: i64, max_purchases: u16) -> AgentMandate {
+        AgentMandate {
+            owner: Pubkey::default(),
+            agent: Pubkey::default(),
+            per_purchase_cap: period_cap,
+            period_cap,
+            period_seconds,
+            max_purchases_per_period: max_purchases,
+            approval_threshold: 0,
+            expires_at: 0,
+            delegated_allowance: period_cap,
+            revoked: false,
+            period_start: 0,
+            period_spent: 0,
+            period_purchases: 0,
+            total_purchases: 0,
+            total_spent: 0,
+            allowed_merchants: vec![Pubkey::default()],
+            created_at: 0,
+            bump: 0,
+            owner_usdc: Pubkey::default(),
+            window: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn rolling_period_cap_blocks_a_second_full_spend_across_the_old_boundary() {
+        let mut mandate = blank_mandate(250, 10, 5);
+        let merchant = Pubkey::default();
+        record_purchase(&mut mandate, 250, merchant, false, 9).unwrap();
+        assert_eq!(mandate.period_spent, 250);
+
+        let err = record_purchase(&mut mandate, 1, merchant, false, 10).unwrap_err();
+        assert_eq!(err, error!(RelicPayError::AgentPeriodCapExceeded));
+
+        record_purchase(&mut mandate, 250, merchant, false, 19).unwrap();
+        assert_eq!(mandate.period_spent, 250);
+        assert_eq!(mandate.period_purchases, 1);
+    }
+
+    #[test]
+    fn rolling_purchase_count_blocks_a_second_burst_across_the_old_boundary() {
+        let mut mandate = blank_mandate(1_000, 10, 2);
+        let merchant = Pubkey::default();
+        record_purchase(&mut mandate, 10, merchant, false, 8).unwrap();
+        record_purchase(&mut mandate, 10, merchant, false, 9).unwrap();
+
+        let err = record_purchase(&mut mandate, 10, merchant, false, 10).unwrap_err();
+        assert_eq!(err, error!(RelicPayError::AgentPurchaseLimitReached));
+
+        record_purchase(&mut mandate, 10, merchant, false, 18).unwrap();
+        assert_eq!(mandate.period_purchases, 2);
+    }
+
+    #[test]
+    fn quiet_window_restores_the_full_period_cap() {
+        let mut mandate = blank_mandate(250, 10, 5);
+        let merchant = Pubkey::default();
+        record_purchase(&mut mandate, 100, merchant, false, 0).unwrap();
+        record_purchase(&mut mandate, 50, merchant, false, 10).unwrap();
+        assert_eq!(mandate.period_spent, 50);
+        assert_eq!(mandate.period_purchases, 1);
+        assert_eq!(mandate.total_spent, 150);
+    }
 }
 
 // ─── agent_create_agreement ──────────────────────────────────────────────────

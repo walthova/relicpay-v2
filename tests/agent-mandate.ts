@@ -147,6 +147,7 @@ describe("agent BNPL: agent mandates", () => {
     for (const invalid of [
       limits({ periodCap: USDC(50) }), // below per-purchase cap
       limits({ allowedMerchants: [] }),
+      limits({ maxPurchasesPerPeriod: 65 }), // above the rolling-window log
     ]) {
       await expectError(
         () =>
@@ -477,5 +478,214 @@ describe("agent BNPL: agent mandates", () => {
       .signers([owner])
       .rpc();
     assert.isNull(await provider.connection.getAccountInfo(mandate()));
+  });
+});
+
+describe("agent BNPL: rolling period window", () => {
+  const provider = anchor.AnchorProvider.env();
+  anchor.setProvider(provider);
+  const program = anchor.workspace.Relicpay as Program<any>;
+
+  const owner = Keypair.generate();
+  const agent = Keypair.generate();
+  const merchant = Keypair.generate();
+  const PERIOD_SECONDS = 8;
+
+  let usdcMint: PublicKey;
+  let ownerUsdc: PublicKey;
+
+  const mandatePDA = (): PublicKey =>
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("agent_mandate"), owner.publicKey.toBuffer(), agent.publicKey.toBuffer()],
+      program.programId
+    )[0];
+
+  const agreementPDA = (productId: string): PublicKey =>
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("agreement"), owner.publicKey.toBuffer(), Buffer.from(productId)],
+      program.programId
+    )[0];
+
+  const escrowPDA = (agreement: PublicKey): PublicKey =>
+    PublicKey.findProgramAddressSync(
+      [Buffer.from("escrow"), agreement.toBuffer()],
+      program.programId
+    )[0];
+
+  async function validatorTime(): Promise<number> {
+    const slot = await provider.connection.getSlot();
+    const t = await provider.connection.getBlockTime(slot);
+    if (t === null) {
+      assert.fail("validator clock is unavailable");
+    }
+    return t;
+  }
+
+  async function waitUntil(ts: number): Promise<number> {
+    for (let i = 0; i < 80; i++) {
+      const t = await validatorTime();
+      if (t >= ts) return t;
+      await new Promise((r) => setTimeout(r, 250));
+    }
+    assert.fail(`validator clock did not reach ${ts}`);
+  }
+
+  async function agentBuy(productId: string, totalPrice: BN) {
+    const agreement = agreementPDA(productId);
+    await program.methods
+      .agentCreateAgreement(totalPrice, 2, new BN(1), productId, "IBG Collection")
+      .accounts({
+        mandate: mandatePDA(),
+        agent: agent.publicKey,
+        owner: owner.publicKey,
+        agreement,
+        merchant: merchant.publicKey,
+        usdcMint,
+        ownerUsdc,
+        escrowUsdc: escrowPDA(agreement),
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+        rent: SYSVAR_RENT_PUBKEY,
+      })
+      .signers([agent])
+      .rpc();
+    return agreement;
+  }
+
+  async function expectError(fn: () => Promise<unknown>, code: string) {
+    try {
+      await fn();
+    } catch (err: any) {
+      const text = `${err?.error?.errorCode?.code ?? ""} ${err?.logs?.join("\n") ?? ""} ${err}`;
+      assert.include(text, code);
+      return;
+    }
+    assert.fail(`expected ${code}`);
+  }
+
+  async function recreateMandate(overrides: Record<string, unknown> = {}) {
+    const info = await provider.connection.getAccountInfo(mandatePDA());
+    if (info) {
+      const current: any = await program.account.agentMandate.fetch(mandatePDA());
+      if (!current.revoked) {
+        await program.methods
+          .revokeAgentMandate()
+          .accounts({
+            mandate: mandatePDA(),
+            owner: owner.publicKey,
+            ownerUsdc,
+            tokenProgram: TOKEN_PROGRAM_ID,
+          })
+          .signers([owner])
+          .rpc();
+      }
+      await program.methods
+        .closeAgentMandate()
+        .accounts({ mandate: mandatePDA(), owner: owner.publicKey })
+        .signers([owner])
+        .rpc();
+    }
+
+    await program.methods
+      .createAgentMandate({
+        perPurchaseCap: USDC(100),
+        periodCap: USDC(100),
+        periodSeconds: new BN(PERIOD_SECONDS),
+        maxPurchasesPerPeriod: 4,
+        approvalThreshold: USDC(100),
+        expiresAt: new BN(0),
+        delegatedAllowance: USDC(500),
+        allowedMerchants: [merchant.publicKey],
+        ...overrides,
+      })
+      .accounts({
+        mandate: mandatePDA(),
+        owner: owner.publicKey,
+        agent: agent.publicKey,
+        ownerUsdc,
+        tokenProgram: TOKEN_PROGRAM_ID,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([owner])
+      .rpc();
+  }
+
+  before(async () => {
+    const latest = await provider.connection.getLatestBlockhash();
+    const sigs = await Promise.all(
+      [owner, agent].map((kp) =>
+        provider.connection.requestAirdrop(kp.publicKey, 5 * LAMPORTS_PER_SOL)
+      )
+    );
+    await Promise.all(
+      sigs.map((sig) =>
+        provider.connection.confirmTransaction({ signature: sig, ...latest }, "confirmed")
+      )
+    );
+
+    usdcMint = await createMint(provider.connection, owner, owner.publicKey, null, 6);
+    ownerUsdc = await createAccount(provider.connection, owner, usdcMint, owner.publicKey);
+    await mintTo(provider.connection, owner, usdcMint, ownerUsdc, owner, 1_000_000_000);
+  });
+
+  it("refuses a second full period-cap spend right after the old window boundary", async () => {
+    await recreateMandate();
+    const created: any = await program.account.agentMandate.fetch(mandatePDA());
+    const periodStart = created.periodStart.toNumber();
+    await waitUntil(periodStart + PERIOD_SECONDS - 2);
+
+    await agentBuy("roll-cap-1", USDC(100));
+    const afterSpend: any = await program.account.agentMandate.fetch(mandatePDA());
+    const spendTime = afterSpend.window[0].timestamp.toNumber();
+    assert.isBelow(spendTime, periodStart + PERIOD_SECONDS);
+
+    await waitUntil(periodStart + PERIOD_SECONDS);
+    const boundaryTime = await validatorTime();
+    assert.isBelow(boundaryTime, spendTime + PERIOD_SECONDS);
+    await expectError(() => agentBuy("roll-cap-2", USDC(10)), "AgentPeriodCapExceeded");
+
+    await waitUntil(spendTime + PERIOD_SECONDS);
+    await agentBuy("roll-cap-3", USDC(100));
+    const afterQuiet: any = await program.account.agentMandate.fetch(mandatePDA());
+    assert.equal(afterQuiet.periodSpent.toString(), USDC(100).toString());
+  });
+
+  it("refuses a second purchase-count burst right after the old window boundary", async () => {
+    await recreateMandate({ maxPurchasesPerPeriod: 2, periodCap: USDC(250) });
+    const created: any = await program.account.agentMandate.fetch(mandatePDA());
+    const periodStart = created.periodStart.toNumber();
+    await waitUntil(periodStart + PERIOD_SECONDS - 3);
+
+    await agentBuy("roll-count-1", USDC(10));
+    await agentBuy("roll-count-2", USDC(10));
+    const afterSpend: any = await program.account.agentMandate.fetch(mandatePDA());
+    const lastSpend = afterSpend.window[afterSpend.window.length - 1].timestamp.toNumber();
+    assert.equal(afterSpend.periodPurchases, 2);
+    assert.isBelow(lastSpend, periodStart + PERIOD_SECONDS);
+
+    await waitUntil(periodStart + PERIOD_SECONDS);
+    const boundaryTime = await validatorTime();
+    assert.isBelow(boundaryTime, lastSpend + PERIOD_SECONDS);
+    await expectError(() => agentBuy("roll-count-3", USDC(10)), "AgentPurchaseLimitReached");
+
+    await waitUntil(lastSpend + PERIOD_SECONDS);
+    await agentBuy("roll-count-4", USDC(10));
+    const restored: any = await program.account.agentMandate.fetch(mandatePDA());
+    assert.equal(restored.periodPurchases, 1);
+  });
+
+  it("allows normal spending after a full quiet rolling window", async () => {
+    await recreateMandate();
+    await agentBuy("roll-quiet-1", USDC(40));
+    const afterFirst: any = await program.account.agentMandate.fetch(mandatePDA());
+    assert.equal(afterFirst.periodSpent.toString(), USDC(40).toString());
+    const spendTime = afterFirst.window[0].timestamp.toNumber();
+
+    await waitUntil(spendTime + PERIOD_SECONDS);
+    await agentBuy("roll-quiet-2", USDC(40));
+    const afterSecond: any = await program.account.agentMandate.fetch(mandatePDA());
+    assert.equal(afterSecond.periodSpent.toString(), USDC(40).toString());
+    assert.equal(afterSecond.periodPurchases, 1);
+    assert.equal(afterSecond.totalSpent.toString(), USDC(80).toString());
   });
 });

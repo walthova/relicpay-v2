@@ -3455,6 +3455,96 @@
           "signer": true
         },
         {
+          "name": "upgrade_authority",
+          "docs": [
+            "Only the program's upgrade authority (the deployer) may create this",
+            "singleton. Matches the gate on init_protocol_config, init_credit_config,",
+            "init_lending_pool, and init_kamino_config."
+          ],
+          "signer": true
+        },
+        {
+          "name": "program_data",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  63,
+                  95,
+                  228,
+                  81,
+                  243,
+                  237,
+                  250,
+                  80,
+                  134,
+                  3,
+                  39,
+                  205,
+                  32,
+                  138,
+                  64,
+                  61,
+                  60,
+                  58,
+                  252,
+                  96,
+                  210,
+                  139,
+                  34,
+                  49,
+                  74,
+                  43,
+                  112,
+                  180,
+                  153,
+                  151,
+                  65,
+                  211
+                ]
+              }
+            ],
+            "program": {
+              "kind": "const",
+              "value": [
+                2,
+                168,
+                246,
+                145,
+                78,
+                136,
+                161,
+                176,
+                226,
+                16,
+                21,
+                62,
+                247,
+                99,
+                174,
+                43,
+                0,
+                194,
+                185,
+                61,
+                22,
+                193,
+                36,
+                210,
+                192,
+                83,
+                122,
+                16,
+                4,
+                128,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        {
           "name": "usdc_mint"
         },
         {
@@ -8716,6 +8806,16 @@
           {
             "name": "owner_usdc",
             "type": "pubkey"
+          },
+          {
+            "name": "window",
+            "type": {
+              "vec": {
+                "defined": {
+                  "name": "MandateCommitment"
+                }
+              }
+            }
           }
         ]
       }
@@ -9854,6 +9954,25 @@
           },
           {
             "name": "total_liquidity",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "MandateCommitment",
+      "docs": [
+        "One agent commitment still inside the mandate's rolling spending window."
+      ],
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "timestamp",
+            "type": "i64"
+          },
+          {
+            "name": "amount",
             "type": "u64"
           }
         ]
